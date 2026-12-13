@@ -1,7 +1,7 @@
 // RecoverLab 서비스 워커: 인터넷이 없어도 앱이 열리도록 앱 파일만 보관합니다.
 // 화면(HTML)은 네트워크 우선(브라우저 캐시를 거치지 않고 서버에 확인 · 3초 안에 오지 않거나 실패하면 보관본), 아이콘·매니페스트는 보관본 우선.
 // 다른 사이트(영양 API 등) 요청과 사용자 데이터는 건드리지 않습니다. 기록은 브라우저 저장소(localStorage)에 있습니다.
-const CACHE='recoverlab-a959af1961';
+const CACHE='recoverlab-e88d20b5af';
 const ASSETS=['./','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('recoverlab-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});

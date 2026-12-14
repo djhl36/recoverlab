@@ -2,7 +2,7 @@
 // 화면(HTML) · 아이콘 · 매니페스트는 이 버전의 보관본으로 바로 엽니다. 브라우저가 바뀐 sw.js를 찾으면 새 버전을 통째로 받아 기다리게 하고,
 // 앱이 SKIP_WAITING을 보내면 바꿉니다(앱을 모두 닫으면 브라우저가 알아서 바꾸기도 합니다).
 // 다른 사이트(영양 API 등) 요청과 사용자 데이터(localStorage)는 건드리지 않습니다.
-const BUILD="d534b2b242",VER="V1.9.3",NOTES="홈 · 회복 탭에 주관적 피로 기록 버튼, 회복 체크 알림 설정, 나 탭 순서 정리";
+const BUILD="7fd4867a95",VER="V1.9.4",NOTES="홈: 도는 근육 모형(근육별 회복 %·색), 자주 쓴 루틴으로 바로 운동 시작 · 회복 그래프를 길게 눌러도 정보가 보이게 고침";
 const CACHE='recoverlab-'+BUILD,ROOT=new URL('./',self.location).pathname;
 const ASSETS=['./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
 self.addEventListener('install',e=>{e.waitUntil((async()=>{
@@ -21,7 +21,7 @@ const RCACHE='rl-reminders',RFILE='./__rl_reminders.json';
 async function remindNow(){const c=await caches.open(RCACHE),hit=await c.match(RFILE);if(!hit)return;const f=await hit.json(),now=Date.now();
  const due=(f.items||[]).filter(x=>!x.sent&&x.at<=now&&now<x.until);if(!due.length)return;
  const ws=await self.clients.matchAll({type:'window'});if(ws.some(w=>w.visibilityState==='visible'))return;
- for(const x of due){await self.registration.showNotification(x.title+' · 회복 체크',{body:'운동 후 '+x.h+'시간 · 지금 피로'+(x.h<=4?'와 먹은 음식':'')+'을 기록하세요.',tag:x.key,icon:'icon-192.png',data:{wid:x.wid}});x.sent=true;}
+ for(const x of due){await self.registration.showNotification(x.title+' · 회복 체크',{body:'운동 후 '+x.h+'시간 · 지금 피로'+(x.h<=4?'와 먹은 음식을':'를')+' 기록하세요.',tag:x.key,icon:'icon-192.png',data:{wid:x.wid}});x.sent=true;}
  await c.put(RFILE,new Response(JSON.stringify(f),{headers:{'content-type':'application/json'}}));}
 self.addEventListener('periodicsync',e=>{if(e.tag==='rl-remind')e.waitUntil(remindNow().catch(()=>{}));});
 self.addEventListener('notificationclick',e=>{e.notification.close();const wid=(e.notification.data||{}).wid||'';e.waitUntil((async()=>{

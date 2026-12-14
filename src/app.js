@@ -1,8 +1,8 @@
-// ===== RecoverLab V1.9.3 · 운동 기록 앱 화면 (안드로이드 설치형 웹앱) =====
+// ===== RecoverLab V1.9.4 · 운동 기록 앱 화면 (안드로이드 설치형 웹앱) =====
 // 루틴 · 실시간 운동 기록(세트별 kg · 회 · RIR, 휴식 타이머) · 근육별 손상·회복(여러 운동 누적 + 이전 운동 잔여) · 운동 직후 기록과 음식 · 주/월/연 리포트.
 // 계산 엔진(기계적 일 · 손상 변환 · 회복 곡선 · 개인 보정)은 V1.7 그대로 쓰고, 기존 화면은 "실험실"로 남깁니다.
 (()=>{'use strict';
-const APP_VER='V1.9.3';
+const APP_VER='V1.9.4';
 for(const k of ['workouts','routines','active','foods','app'])if(!USER_KINDS.includes(k))USER_KINDS.push(k);
 const K={workouts:userKey('workouts'),routines:userKey('routines'),active:userKey('active'),foods:userKey('foods'),app:userKey('app')};
 const MUS=Object.keys(SUSCEPT);
@@ -222,7 +222,7 @@ function elapsedH(w){const h=Math.max(0,(Date.now()-Date.parse(w.ended_at))/36e5
 function agoText(iso){const m=Math.max(0,Math.round((Date.now()-Date.parse(iso))/6e4));return m<60?`${m}분`:m<48*60?`${fmt(m/60,m<600?1:0)}시간`:`${Math.floor(m/1440)}일 ${Math.round(m%1440/60)}시간`;}
 function hm(t){const d=new Date(t);return `${d.getHours()<12?'오전':'오후'} ${(d.getHours()+11)%12+1}:${String(d.getMinutes()).padStart(2,'0')}`;}
 function whenText(t){const d=new Date(t),a=new Date(),n=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(a.getFullYear(),a.getMonth(),a.getDate()))/864e5);return `${n===0?'오늘':n===1?'내일':n===2?'모레':`${d.getMonth()+1}/${d.getDate()}`} ${hm(t)}`;}
-function remindBody(x){return `운동 후 ${x.h}시간 · 지금 피로${x.h<=4?'와 먹은 음식':''}을 기록하세요.`;}
+function remindBody(x){return `운동 후 ${x.h}시간 · 지금 피로${x.h<=4?'와 먹은 음식을':'를'} 기록하세요.`;}
 // 피로 기록 대상: 고른 운동, 없으면 가장 최근에 끝난 운동(진행 중인 운동은 제외)
 function recordTarget(id){const ws=pool().filter(w=>w.ended_at).sort((a,b)=>Date.parse(b.ended_at)-Date.parse(a.ended_at));return(id&&DB.workouts.find(w=>w.id===id&&w.ended_at))||ws[0]||null;}
 function openCheckFor(id){const w=recordTarget(id);if(!w){toast('먼저 운동을 기록하세요. 피로는 운동 후 경과 시간과 함께 저장됩니다.');return;}if(document.body.classList.contains('lab-mode'))setMode(false);if(!$('sheet').hidden)closeSheet();S.check=null;resetFoodForm();S.stack=S.stack.filter(x=>x.name!=='check');push('check',{id:w.id});}
@@ -254,19 +254,106 @@ function fireRemind(){return remindLock(fireRemindNow).then(syncReminds);}
 async function fireRemindNow(){if(!('caches' in window))return;const f=await readRemindFile(),now=Date.now(),due=arr(f.items).filter(x=>!x.sent&&x.at<=now&&now<x.until);
  if(due.length){if(document.visibilityState==='visible'){if(S.stack.length||S.tab!=='home'||document.body.classList.contains('lab-mode'))toast(`${due[0].title} 후 ${due[0].h}시간 · 피로 기록할 때입니다.`);softRender();}else if(notiPerm()==='granted')for(const x of due)await showRemind(x);for(const x of due)x.sent=true;await writeRemindFile(f);}}
 async function regPeriodic(){try{const reg=swReg;if(!reg||!('periodicSync' in reg)||notiPerm()!=='granted')return;const st=await navigator.permissions?.query({name:'periodic-background-sync'}).catch(()=>null);if(st&&st.state!=='granted')return;await reg.periodicSync.register('rl-remind',{minInterval:60*60e3});}catch(e){}}
-TABS.home=()=>{const st=muscleState(),list=MUS.map(m=>({m,...st[m]})).sort((a,b)=>(a.status==='fresh')-(b.status==='fresh')||a.q-b.q),wk=pool().slice().sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)),u=activeUser();
- const loaded=list.filter(x=>x.status!=='fresh');
- const rec=loaded.length?loaded.slice(0,6).map(x=>muscleRow(x)).join('')+(loaded.length>6?`<button class="a-link" data-a="tab" data-t="recovery">전체 ${loaded.length}개 근육 보기 →</button>`:''):'<p class="a-muted">최근 30일 운동 기록이 없어 모든 근육이 회복된 상태로 봅니다. 운동을 기록하면 근육별 손상·회복이 여기에 나타납니다.</p>';
- const rts=DB.routines.slice(0,3).map(r=>`<button class="a-chip-btn" data-a="startRoutine" data-id="${esc(r.id)}">▶ ${esc(r.name)}</button>`).join('');
- return{top:topBar(`<span class="a-brand">RecoverLab</span>`,{right:`<button class="a-pill-btn" data-a="tab" data-t="me">${esc(u.name)}</button>`}),
- body:`${updateBanner()}${installBanner()}${STORAGE_OK?'':'<div class="a-banner">▲ 이 방식으로 연 페이지에서는 브라우저 저장소를 쓸 수 없어 <b>기록이 저장되지 않습니다</b>. 웹 주소(https)로 열거나 다른 브라우저로 여세요.</div>'}${usingDemo()?'<div class="a-banner">예시 운동 기록을 보고 있습니다. 실제 운동을 기록하면 예시는 계산에서 빠집니다. <button class="a-link" data-a="clearDemo">예시 지우기</button></div>':''}${recordCard()}
- <section class="a-card"><div class="a-card-head"><h2>지금 근육 회복 상태</h2><span class="a-muted a-small">기준: 기능 ≥ ${labSettings().signal_body_percent}% + 재점검 조건</span></div>${rec}</section>
- <section class="a-card"><h2>운동 시작</h2><button class="a-btn a-btn-teal a-block" data-a="startEmpty">＋ 빈 운동 시작</button>${rts?`<div class="a-chips">${rts}</div>`:'<p class="a-muted a-small">자주 하는 운동은 루틴으로 만들어 두면 한 번에 시작할 수 있습니다. <button class="a-link" data-a="newRoutine">새 루틴 만들기</button></p>'}</section>
- <section class="a-card"><div class="a-card-head"><h2>최근 운동</h2>${wk.length?'<button class="a-link" data-a="push" data-s="history">전체 기록 →</button>':''}</div>${wk.length?wk.slice(0,5).map(feedCard).join(''):'<p class="a-muted">아직 운동 기록이 없습니다. 운동을 시작하면 시간이 측정되고, 세트마다 kg · 횟수 · RIR을 기록합니다.</p><button class="a-link" data-a="makeDemo">예시 운동 기록 만들기</button>'}</section>`};}
+TABS.home=()=>{const wk=pool().slice().sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)),u=activeUser();
+  return{top:topBar(`<span class="a-brand">RecoverLab</span>`,{right:`<button class="a-pill-btn" data-a="tab" data-t="me">${esc(u.name)}</button>`}),
+  body:`${updateBanner()}${installBanner()}${STORAGE_OK?'':'<div class="a-banner">▲ 이 방식으로 연 페이지에서는 브라우저 저장소를 쓸 수 없어 <b>기록이 저장되지 않습니다</b>. 웹 주소(https)로 열거나 다른 브라우저로 여세요.</div>'}${usingDemo()?'<div class="a-banner">예시 운동 기록을 보고 있습니다. 실제 운동을 기록하면 예시는 계산에서 빠집니다. <button class="a-link" data-a="clearDemo">예시 지우기</button></div>':''}${avatarCard()}${startCard()}${recordCard()}
+  <section class="a-card"><div class="a-card-head"><h2>최근 운동</h2>${wk.length?'<button class="a-link" data-a="push" data-s="history">전체 기록 →</button>':''}</div>${wk.length?wk.slice(0,5).map(feedCard).join(''):'<p class="a-muted">아직 운동 기록이 없습니다. 운동을 시작하면 시간이 측정되고, 세트마다 kg · 횟수 · RIR을 기록합니다.</p><button class="a-link" data-a="makeDemo">예시 운동 기록 만들기</button>'}</section>`,after:avStart};}
 function muscleRow(x,click=true){const s=ST[x.status];return `<button class="a-mrow" ${click?`data-a="muscle" data-m="${x.m}"`:'disabled'}><span class="a-status ${s.cls}"><i>${s.i}</i>${s.t}</span><span class="a-mname">${esc(mName(x.m))}</span><span class="a-mval">${x.status==='fresh'?'—':pct(x.q,0)}</span><span class="a-meta">${x.status==='fresh'?'최근 30일 부하 없음':x.status==='good'?'운동 가능 범위':etaText(x.ready)}</span></button>`;}
 function wStats(w){let vol=0,sets=0;for(const e of arr(w.exercises))for(const s of workingSets(e)){vol+=s.kg*s.reps;sets++;}return{vol,sets,dur:w.duration_s||0};}
 function feedCard(w){const st=wStats(w),lib=xlib(),ex=arr(w.exercises).filter(e=>workingSets(e).length).map(e=>`${esc(lib[e.xid]?.name||e.xid)} ${workingSets(e).length}세트`),needPost=!w.post,hs=(Date.now()-Date.parse(w.ended_at))/36e5,needCheck=hs>=20&&hs<=80&&!arr(w.checkins).some(c=>c.hours>=20);
  return `<button class="a-feed" data-a="detail" data-id="${esc(w.id)}"><div class="a-feed-top"><b>${esc(w.title)}</b>${w.demo?'<span class="a-tag">예시</span>':''}<span class="a-muted a-small">${relDay(w.started_at)}</span></div><div class="a-feed-stats"><span>⏱ ${durText(st.dur)}</span><span>볼륨 ${volText(st.vol)}</span><span>${st.sets}세트</span></div><div class="a-small a-muted">${ex.slice(0,3).join(' · ')}${ex.length>3?` 외 ${ex.length-3}개`:''}</div>${needPost?'<span class="a-flag">운동 직후 기록 필요</span>':''}${needCheck?'<span class="a-flag a-flag-soft">회복 체크 가능</span>':''}</button>`;}
+
+// ===== 홈: 제자리에서 도는 근육 모형 =====
+// 타원체(머리 · 몸통 · 팔다리)와 근육 덩어리로 만든 마네킹을 정사영으로 그리고, 가까운 것을 나중에 그립니다(화가 알고리즘).
+// 근육 색: 초록 = 기능 ≥ 기준(기본 95%), 노랑 = 80% 이상, 빨강 = 80% 미만이거나 최근 72시간 근육통 기록 ≥ 5(0–10).
+// 좌우로 끌면 돌리고, 근육이나 이름표를 누르면 회복 탭에서 그 근육을 엽니다. 움직임 줄이기 설정이면 자동으로 돌지 않습니다.
+const AV_SHORT={pectoralis_major:'대흉근',anterior_deltoid:'전면 삼각근',lateral_deltoid:'측면 삼각근',elbow_flexors:'이두근',triceps_brachii:'삼두근',latissimus_dorsi:'광배근',erector_spinae:'척추기립근',gluteals:'둔근',quadriceps:'대퇴사두근',hamstrings:'햄스트링'};
+const PAIN_MIN=5,AV_RED=80;
+// [x, y, z, 반지름 x, y, z, 정면 기울기(도)] · 단위는 대략 cm, y = 바닥에서 높이, z = 앞쪽
+const AV_BODY=[[0,163,0,9.5,11.5,10.5,0],[0,149.5,-.5,5,6,5,0],[0,126,0,17,16.5,10,0],[0,104,0,13.5,12,8.8,0],[0,88,0,15.5,10,10,0]];
+const AV_SIDE=[[9.6,162,0,1.6,3,2.4,0],[18.2,136.5,0,6,5.5,5.5,0],[20.8,122,0,5,14,4.8,10],[24.6,96,1.2,4.2,13,4.3,6],[26.4,78.5,2,3.4,6,2.4,6],[8.4,66,0,8,20,8.4,3],[10,28,-.5,5.4,18,5.6,2],[10,33,-2.6,4.6,10,4,2],[11,4,3.6,4,3,8.6,0]];
+// [근육, x, y, z, 반지름 x, y, z, 기울기, 바깥 방향 x, z] · 오른쪽(x > 0)만 적고 왼쪽은 거울로 만듭니다. 마지막 값은 이름표를 붙일 쪽.
+const AV_MUS=[['pectoralis_major',8,128.5,7.4,7.8,6.4,3.4,-12,.35,1,1],['anterior_deltoid',18.6,134.5,3.4,4.4,6,3.2,8,.3,1,-1],['lateral_deltoid',22,136,-.3,4.2,6.6,4.6,10,1,0,-1],['elbow_flexors',21.6,120.5,3,3.5,9.5,2.8,10,0,1,1],['triceps_brachii',21.4,122,-3,3.6,10,2.8,10,0,-1,1],['latissimus_dorsi',10.5,117,-5.4,6.4,12,3.4,-14,.5,-1,-1],['erector_spinae',3.1,103,-7.6,2.6,15,2.4,0,0,-1,1],['gluteals',7.6,86,-7.4,7.6,8.2,4.4,0,.15,-1,-1],['quadriceps',8.8,67,4.6,6.4,15.5,4.4,3,.1,1,-1],['hamstrings',8.6,65,-4.4,6,15,4.4,3,0,-1,1]];
+const AV_PARTS=(()=>{const out=[],mir=p=>[-p[0],p[1],p[2],p[3],p[4],p[5],-p[6]];for(const p of AV_BODY)out.push({p,m:null});for(const p of AV_SIDE){out.push({p,m:null});out.push({p:mir(p),m:null});}
+ for(const q of AV_MUS){const p=q.slice(1,8),n=Math.hypot(q[8],q[9]);out.push({p,m:q[0],side:1,nx:q[8]/n,nz:q[9]/n,pref:q[10]===1});out.push({p:mir(p),m:q[0],side:-1,nx:-q[8]/n,nz:q[9]/n,pref:q[10]===-1});}return out;})();
+const AV_COL={body:[214,222,233],good:[10,172,35],warn:[251,179,21],crit:[220,60,61]};
+const av={ang:-.5,cv:null,raf:0,last:0,drag:null,resumeAt:0,data:{},dataAt:0,items:[],boxes:[],lab:{},font:'sans-serif',ink:'#15253d',muted:'#5f6f86',line:'#dbe2ec'};
+const avReduce=matchMedia('(prefers-reduced-motion: reduce)');
+// 근육통: 운동마다 가장 최근 기록(운동 직후 · 회복 체크)의 근육통을 그 운동에서 많이 쓴 근육(최대 자극의 35% 이상)에 붙입니다.
+// 실험실 기록은 근육이 정해져 있으니 그대로 씁니다. 72시간이 지난 기록은 보지 않습니다.
+function painMap(T=Date.now()){const out={},fresh=t=>t<=T&&T-t<=72*36e5,put=(m,t,v)=>{if(v>=PAIN_MIN&&(!out[m]||v>out[m].v))out[m]={v,t};};
+ for(const w of pool()){const mus=obj(w.analysis?.muscles),mx=Math.max(0,...Object.values(mus).map(x=>x.dose||0));if(!(mx>0))continue;
+  const recs=[];if(w.post&&w.post.soreness!=null)recs.push({t:Date.parse(w.post.recorded_at||w.ended_at),v:w.post.soreness});for(const ck of arr(w.checkins))if(ck.soreness!=null)recs.push({t:Date.parse(ck.recorded_at),v:ck.soreness});
+  const last=recs.filter(r=>fresh(r.t)).sort((a,b)=>b.t-a.t)[0];if(!last)continue;for(const m of Object.keys(mus))if(mus[m].dose>=.35*mx)put(m,last.t,last.v);}
+ const demo=usingDemo(),byM={};for(const ss of sessions)if(Boolean(ss.demo)===demo)for(const r of arr(ss.records)){const t=Date.parse(r.recorded_at);if(r.muscle&&r.soreness!=null&&fresh(t)&&(!byM[ss.id+r.muscle]||t>byM[ss.id+r.muscle].t))byM[ss.id+r.muscle]={m:r.muscle,t,v:r.soreness};}
+ for(const r of Object.values(byM))put(r.m,r.t,r.v);return out;}
+function avData(){const st=muscleState(),pain=painMap(),bt=labSettings().signal_body_percent??95,out={};
+ for(const m of MUS){const x=st[m];if(!x)continue;const q=x.status==='fresh'?100:x.q,p=pain[m]||null,cls=p||q<AV_RED?'crit':q>=bt?'good':'warn';out[m]={q,v:q>=99.95?100:Math.floor(q),cls,pain:p,fresh:x.status==='fresh'};}
+ av.data=out;av.dataAt=Date.now();return out;}
+function avAria(d){return '근육 회복 모형. '+MUS.filter(m=>d[m]).map(m=>`${AV_SHORT[m]||mName(m)} ${d[m].v}%${d[m].pain?` 근육통 ${d[m].pain.v}`:''}`).join(', ');}
+function avProj(p,th){const C=Math.cos(th),Sn=Math.sin(th),ro=p[6]*Math.PI/180,c=Math.cos(ro),s=Math.sin(ro),R=[[C*c,-C*s,Sn],[s,c,0],[-Sn*c,Sn*s,C]],iv=[1/(p[3]*p[3]),1/(p[4]*p[4]),1/(p[5]*p[5])],A=(i,j)=>R[i][0]*R[j][0]*iv[0]+R[i][1]*R[j][1]*iv[1]+R[i][2]*R[j][2]*iv[2];
+ const a02=A(0,2),a12=A(1,2),a22=A(2,2),m11=A(0,0)-a02*a02/a22,m12=A(0,1)-a02*a12/a22,m22=A(1,1)-a12*a12/a22,tr=(m11+m22)/2,dd=Math.sqrt(((m11-m22)/2)**2+m12*m12),l1=tr-dd,l2=tr+dd;
+ return{x:C*p[0]+Sn*p[2],y:p[1],z:-Sn*p[0]+C*p[2],r1:1/Math.sqrt(l1),r2:1/Math.sqrt(l2),ang:Math.abs(m12)<1e-12?(m11<=m22?0:Math.PI/2):Math.atan2(l1-m11,m12)};}
+const mixC=(a,b,t)=>`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')})`;
+function avBlob(g,X,Y,r1,r2,rot,col,dpr){g.save();g.translate(X,Y);g.rotate(rot);g.scale(r1,r2);const ca=Math.cos(-rot),sa=Math.sin(-rot);let hx=(-.5*ca+.62*sa)/r1,hy=(-.5*sa-.62*ca)/r2;const hl=Math.hypot(hx,hy)||1;hx=hx/hl*.45;hy=hy/hl*.45;
+ const gr=g.createRadialGradient(hx,hy,0,0,0,1);gr.addColorStop(0,mixC(col,[255,255,255],.5));gr.addColorStop(.6,mixC(col,col,0));gr.addColorStop(1,mixC(col,[20,32,52],.28));g.fillStyle=gr;g.beginPath();g.arc(0,0,1,0,Math.PI*2);g.fill();g.restore();g.lineWidth=.8*dpr;g.strokeStyle=`rgba(21,37,61,${col===AV_COL.body?.10:.28})`;g.stroke();}
+function avShape(g,cls,x,y,r){g.beginPath();if(cls==='good')g.arc(x,y,r,0,Math.PI*2);else if(cls==='warn'){g.moveTo(x,y-r*1.15);g.lineTo(x+r*1.15,y);g.lineTo(x,y+r*1.15);g.lineTo(x-r*1.15,y);g.closePath();}else{g.moveTo(x,y-r*1.2);g.lineTo(x+r*1.15,y+r*.85);g.lineTo(x-r*1.15,y+r*.85);g.closePath();}g.fill();}
+function avRound(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+function avDraw(){const cv=av.cv,dpr=Math.min(2,window.devicePixelRatio||1),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
+ const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);const s=(H-34)/178*dpr,cx=W/2*dpr,base=(H-16)*dpr,th=av.ang,C=Math.cos(th),Sn=Math.sin(th);
+ // 바닥: 그림자와 회전판
+ g.save();g.translate(cx,base);g.scale(1,.2);let gr=g.createRadialGradient(0,0,0,0,0,30*s);gr.addColorStop(0,'rgba(21,37,61,.22)');gr.addColorStop(1,'rgba(21,37,61,0)');g.fillStyle=gr;g.beginPath();g.arc(0,0,30*s,0,Math.PI*2);g.fill();g.restore();
+ g.save();g.translate(cx,base);g.scale(1,.2);g.beginPath();g.arc(0,0,38*s,0,Math.PI*2);g.restore();g.lineWidth=1*dpr;g.strokeStyle='rgba(21,37,61,.12)';g.stroke();
+ const mk=(Math.PI/2-th);g.fillStyle='rgba(21,37,61,.28)';g.beginPath();g.arc(cx+38*s*Math.cos(mk),base+7.6*s*Math.sin(mk),2*dpr,0,Math.PI*2);g.fill();
+ const items=AV_PARTS.map(it=>{const pr=avProj(it.p,th);return{...pr,it,depth:pr.z+(it.m?.3:0),face:it.m?-Sn*it.nx+C*it.nz:0};}).sort((a,b)=>a.depth-b.depth);
+ av.items=[];for(const q of items){const X=cx+q.x*s,Y=base-q.y*s,d=q.it.m&&av.data[q.it.m],col=q.it.m?AV_COL[d?d.cls:'good']:AV_COL.body;avBlob(g,X,Y,q.r1*s,q.r2*s,-q.ang,col,dpr);av.items.push({X,Y,r1:q.r1*s,r2:q.r2*s,rot:-q.ang,m:q.it.m});q.X=X;q.Y=Y;}
+ // 이름표: 근육마다 더 정면을 보는 쪽 하나(바뀔 때는 여유를 둠), 화면 왼쪽 · 오른쪽 기둥에 겹치지 않게 쌓습니다.
+ const fs=11*dpr,fb=13*dpr,lh=32*dpr,top=6*dpr,bot=base-4*dpr,want=[];
+ for(const m of MUS){const d=av.data[m];if(!d)continue;const ins=items.filter(q=>q.it.m===m),L=av.lab[m]||(av.lab[m]={pick:(ins.find(q=>q.it.pref)||ins[0]).it.side,a:0,y:null,ax:null,ay:null,col:0});
+  let cur=ins.find(q=>q.it.side===L.pick),oth=ins.find(q=>q.it.side!==L.pick);if(oth&&oth.face>cur.face+.25&&cur.face<.55){L.pick=oth.it.side;[cur,oth]=[oth,cur];}
+  const dx=cur.X-cx,colNow=L.col||(dx<0?-1:1);if(dx*colNow<-12*dpr)L.col=-colNow;else L.col=colNow;
+  const target=clamp((cur.face-.12)/.25,0,1);want.push({m,d,L,ax:cur.X,ay:cur.Y,target});}
+  av.boxes=[];for(const side of [-1,1]){const col=want.filter(w=>w.L.col===side&&w.target>0.02).sort((a,b)=>a.ay-b.ay);let prev=-Infinity;
+  for(const w of col){w.ty=clamp(w.ay-lh/2,top,bot-lh);if(w.ty<prev+lh+4*dpr)w.ty=prev+lh+4*dpr;prev=w.ty;}
+  let over=col.length?col[col.length-1].ty+lh-bot:0;for(let i=col.length-1;i>=0&&over>0;i--){col[i].ty-=over;over=i>0?Math.max(0,col[i-1].ty+lh+4*dpr-col[i].ty):0;}}
+ for(const w of want){const L=w.L,tgt=w.target>0.02&&w.ty!=null?w.target:0;if(L.colDrawn!==L.col){L.a=0;L.colDrawn=L.col;L.y=null;}L.a+=(tgt-L.a)*.25;if(L.a<.02)continue;
+  L.y=L.y==null?w.ty:L.y+((w.ty??L.y)-L.y)*.3;L.ax=L.ax==null?w.ax:L.ax+(w.ax-L.ax)*.45;L.ay=L.ay==null?w.ay:L.ay+(w.ay-L.ay)*.45;
+  const name=AV_SHORT[w.m]||mName(w.m),tail=w.d.pain?` 통증 ${w.d.pain.v}`:'';g.font=`600 ${fs}px ${av.font}`;const nW=g.measureText(name).width;g.font=`${fs}px ${av.font}`;const tW=g.measureText(tail).width;
+  g.font=`700 ${fb}px ${av.font}`;const pt=`${w.d.v}%`,ptW=g.measureText(pt).width,bw=Math.max(nW+14*dpr,18*dpr+ptW+(tail?tW+2*dpr:0)+8*dpr),figR=36*s,bx=L.col<0?Math.max(2*dpr,cx-figR-bw):Math.min(cv.width-2*dpr-bw,cx+figR),by=L.y,ex=L.col<0?bx+bw:bx;
+  g.globalAlpha=L.a;g.strokeStyle='rgba(61,75,99,.55)';g.lineWidth=1*dpr;g.beginPath();g.moveTo(ex,by+lh/2);g.lineTo(L.ax,L.ay);g.stroke();g.fillStyle='#fff';g.beginPath();g.arc(L.ax,L.ay,2.6*dpr,0,Math.PI*2);g.fill();g.stroke();
+  avRound(g,bx,by,bw,lh,8*dpr);g.fillStyle='rgba(255,255,255,.94)';g.fill();g.strokeStyle=av.line;g.stroke();
+  g.fillStyle=av.muted;g.font=`600 ${fs}px ${av.font}`;g.textBaseline='alphabetic';g.fillText(name,bx+7*dpr,by+13*dpr);
+  g.fillStyle=`rgb(${AV_COL[w.d.cls].join(',')})`;avShape(g,w.d.cls,bx+11*dpr,by+23.5*dpr,3.6*dpr);
+  g.fillStyle=av.ink;g.font=`700 ${fb}px ${av.font}`;g.fillText(pt,bx+18*dpr,by+28*dpr);if(tail){g.font=`${fs}px ${av.font}`;g.fillText(tail,bx+18*dpr+ptW+2*dpr,by+28*dpr);}
+  g.globalAlpha=1;av.boxes.push({x:bx,y:by,w:bw,h:lh,m:w.m,a:L.a});}}
+function avHit(clientX,clientY){const cv=av.cv,r=cv.getBoundingClientRect(),dpr=cv.width/Math.max(1,r.width),x=(clientX-r.left)*dpr,y=(clientY-r.top)*dpr;
+ for(const b of av.boxes)if(b.a>.5&&x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)return b.m;
+ for(let i=av.items.length-1;i>=0;i--){const q=av.items[i],dx=x-q.X,dy=y-q.Y,c=Math.cos(-q.rot),sn=Math.sin(-q.rot),u=dx*c-dy*sn,v=dx*sn+dy*c;if((u/q.r1)**2+(v/q.r2)**2<=1)return q.m;}return null;}
+function avFrame(t){av.raf=0;const cv=av.cv;if(!cv||!cv.isConnected||document.hidden||!document.body.classList.contains('app-mode'))return;
+ const dt=av.last?Math.min(100,t-av.last):16;if(dt<30&&av.last){av.raf=requestAnimationFrame(avFrame);return;}av.last=t;
+ if(!av.drag&&!avReduce.matches&&t>av.resumeAt)av.ang+=dt/1000*Math.PI*2/18;if(Date.now()-av.dataAt>6e4){avData();cv.setAttribute('aria-label',avAria(av.data));}
+ const r=cv.getBoundingClientRect();if(r.bottom>0&&r.top<window.innerHeight)avDraw();av.raf=requestAnimationFrame(avFrame);}
+function avStart(){const cv=$('avatarCv');if(!cv)return;av.cv=cv;const cs=getComputedStyle(cv),root=getComputedStyle(document.documentElement);av.font=cs.fontFamily||'sans-serif';av.ink=root.getPropertyValue('--text').trim()||av.ink;av.muted=root.getPropertyValue('--muted').trim()||av.muted;av.line=root.getPropertyValue('--line').trim()||av.line;
+ if(!cv._av){cv._av=1;cv.addEventListener('pointerdown',e=>{av.drag={id:e.pointerId,x:e.clientX,y:e.clientY,a:av.ang,t:performance.now(),moved:false};});
+  cv.addEventListener('pointermove',e=>{const d=av.drag;if(!d||d.id!==e.pointerId)return;const dx=e.clientX-d.x;if(Math.abs(dx)>6||Math.abs(e.clientY-d.y)>6)d.moved=true;if(d.moved){av.ang=d.a+dx*.014;if(avReduce.matches||document.hidden)avDraw();}});
+  cv.addEventListener('pointerup',e=>{const d=av.drag;av.drag=null;av.resumeAt=performance.now()+2500;if(!d||d.moved||performance.now()-d.t>700)return;const m=avHit(e.clientX,e.clientY);if(m)ACT.muscle({m});});
+  cv.addEventListener('pointercancel',()=>{av.drag=null;av.resumeAt=performance.now()+2500;});
+  cv.addEventListener('contextmenu',e=>e.preventDefault());}
+ cv.setAttribute('aria-label',avAria(av.data));avDraw();if(!av.raf){av.last=0;av.raf=requestAnimationFrame(avFrame);}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&av.cv&&av.cv.isConnected)avStart();});
+avReduce.addEventListener?.('change',()=>{if(av.cv&&av.cv.isConnected)avDraw();});
+// 자주 쓴 루틴: 최근 90일 그 루틴으로 시작한 운동 수 → 마지막 사용 → 목록 순서
+function topRoutines(n=3){const since=Date.now()-90*864e5,cnt={};for(const w of DB.workouts)if(w.routine_id&&Date.parse(w.started_at)>=since)cnt[w.routine_id]=(cnt[w.routine_id]||0)+1;
+ return DB.routines.map((r,i)=>({r,i,n:cnt[r.id]||0,t:Date.parse(r.last_used||'')||0})).sort((a,b)=>b.n-a.n||b.t-a.t||a.i-b.i).slice(0,n);}
+function avatarCard(){const d=avData(),bt=labSettings().signal_body_percent??95,loaded=MUS.filter(m=>d[m]&&!d[m].fresh).length,st=muscleState(),list=MUS.map(m=>({m,...st[m]})).sort((a,b)=>(a.status==='fresh')-(b.status==='fresh')||a.q-b.q);
+ return `<section class="a-card a-av-card"><div class="a-card-head"><h2>근육 회복 상태</h2><button class="a-link" data-a="tab" data-t="recovery">회복 곡선 →</button></div>
+ <div class="a-av"><canvas id="avatarCv" role="img" aria-label="${esc(avAria(d))}"></canvas></div>
+ <div class="a-av-legend" aria-hidden="true"><span><i class="a-lg good"></i>≥ ${bt}%</span><span><i class="a-lg warn"></i>80–${bt}%</span><span><i class="a-lg crit"></i>&lt; 80% · 통증</span></div>
+ <p class="a-small a-muted a-av-hint">${loaded?'':'최근 30일 운동 기록이 없어 모든 근육이 회복된 상태입니다. '}좌우로 끌어 돌려 보고, 근육을 누르면 회복 곡선을 엽니다.</p>
+ <details class="a-details"><summary>근육별 목록</summary>${list.map(x=>muscleRow(x)).join('')}</details></section>`;}
+function startCard(){const tops=topRoutines(3);
+ const btn=({r,n})=>`<button class="a-start-btn" data-a="startRoutine" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><small>운동 ${arr(r.exercises).length}개${n?` · 최근 ${n}회`:''}</small></button>`;
+ return `<section class="a-card"><h2>운동 시작</h2><div class="a-start-grid">${tops.map(btn).join('')}<button class="a-start-btn a-start-empty${tops.length%2===0?' a-wide':''}" data-a="startEmpty"><b>빈 운동</b><span aria-hidden="true">＋</span></button></div>${tops.length?'':'<p class="a-small a-muted a-gap">자주 하는 운동을 루틴으로 만들어 두면 여기서 한 번에 시작합니다. <button class="a-link" data-a="newRoutine">새 루틴 만들기</button></p>'}</section>`;}
 
 // ===== 운동 탭: 루틴 =====
 TABS.train=()=>{const lib=xlib();return{top:topBar('운동'),body:`<section class="a-card"><h2>빠른 시작</h2><button class="a-btn a-btn-teal a-block" data-a="startEmpty">＋ 빈 운동 시작</button></section>
@@ -502,13 +589,17 @@ function lineChart(curve,bt,id){const Wd=340,H=170,pl=34,pr=50,pt=12,pb=22,pw=Wd
  for(let d=0;d<=7;d++)g+=`<text class="viz-tick" x="${x(d*24)}" y="${H-6}" text-anchor="middle">${d===0?'지금':`+${d}일`}</text>`;
  const pts=curve.map((v,h)=>`${x(h).toFixed(1)},${y(v).toFixed(1)}`).join(' ');g+=`<polygon class="viz-area" points="${x(0)},${y(lo)} ${pts} ${x(168)},${y(lo)}"/><line class="viz-ref" x1="${pl}" x2="${pl+pw}" y1="${y(bt)}" y2="${y(bt)}"/><text class="viz-ref-t" x="${pl+pw+4}" y="${y(bt)+3}">기준 ${bt}%</text><polyline class="viz-line" points="${pts}"/><circle class="viz-dot" cx="${x(0)}" cy="${y(curve[0])}" r="4"/>`;
  g+=`<g class="viz-cross" hidden><line class="viz-cross-l" y1="${pt}" y2="${pt+ph}"/><circle class="viz-dot" r="4"/></g><rect class="viz-hit" data-line="${esc(id)}" x="${pl}" y="${pt}" width="${pw}" height="${ph}" tabindex="0" aria-label="회복 곡선: 지금 ${pct(curve[0],1)}, 7일 뒤 ${pct(curve[168],1)}"/>`;
- return `<svg class="viz" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="앞으로 7일 기능 지수">${g}</svg>${tableView(['시점','기능 지수'],[0,6,12,24,36,48,72,96,120,144,168].map(h=>[h?`+${h}시간`:'지금',pct(curve[h],1)]))}`;}
+ return `<svg class="viz viz-scrub" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="앞으로 7일 기능 지수">${g}</svg>${tableView(['시점','기능 지수'],[0,6,12,24,36,48,72,96,120,144,168].map(h=>[h?`+${h}시간`:'지금',pct(curve[h],1)]))}`;}
 // 툴팁: 값이 먼저, 라벨이 뒤. 텍스트는 textContent로만 넣습니다.
 const tip=document.createElement('div');tip.className='viz-tip';tip.hidden=true;tip.innerHTML='<b></b><span></span>';document.body.appendChild(tip);
 function showTip(v,l,cx,cy){tip.firstChild.textContent=v;tip.lastChild.textContent=l;tip.hidden=false;const r=tip.getBoundingClientRect();tip.style.left=Math.min(window.innerWidth-r.width-8,Math.max(8,cx-r.width/2))+'px';tip.style.top=Math.max(8,cy-r.height-12)+'px';}
 function hideTip(){tip.hidden=true;for(const c of document.querySelectorAll('.viz-cross'))c.setAttribute('hidden','');}
 root.addEventListener('pointerover',e=>{const t=e.target.closest('[data-tip]');if(t){const r=t.getBoundingClientRect();showTip(t.dataset.tip,t.dataset.tip2||'',r.left+r.width/2,r.top);}});
-root.addEventListener('pointerout',e=>{const t=e.target.closest('[data-tip],[data-line]');if(t&&!t.contains(e.relatedTarget))hideTip();});
+root.addEventListener('pointerout',e=>{if(e.pointerType==='touch')return;const t=e.target.closest('[data-tip],[data-line]');if(t&&!t.contains(e.relatedTarget))hideTip();});
+// 터치: 누르는 순간 보조선을 보이고, 손을 떼도 다른 곳을 누르거나 화면을 움직일 때까지 둡니다.
+root.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-line]');if(el){lineHover(el,e.clientX);return;}if(!e.target.closest('[data-tip]')&&!tip.hidden)hideTip();});
+root.addEventListener('contextmenu',e=>{if(e.target.closest('.viz,.a-hbars'))e.preventDefault();});
+window.addEventListener('scroll',()=>{if(!tip.hidden)hideTip();},{passive:true});
 root.addEventListener('focusin',e=>{const t=e.target.closest('[data-tip]');if(t){const r=t.getBoundingClientRect();showTip(t.dataset.tip,t.dataset.tip2||'',r.left+r.width/2,r.top);}});
 root.addEventListener('focusout',e=>{if(e.target.closest('[data-tip],[data-line]'))hideTip();});
 function lineHover(el,clientX){const d=lineData[el.dataset.line];if(!d)return;const svg=el.ownerSVGElement,pt=svg.createSVGPoint();pt.x=clientX;pt.y=0;const p=pt.matrixTransform(svg.getScreenCTM().inverse()),x0=Number(el.getAttribute('x')),w=Number(el.getAttribute('width')),h=Math.round(clamp((p.x-x0)/w,0,1)*168),v=d.curve[h],H=Number(el.getAttribute('height')),y0=Number(el.getAttribute('y')),yy=y0+H-(v-d.lo)/(100-d.lo)*H,xx=x0+h/168*w,g=svg.querySelector('.viz-cross');g.removeAttribute('hidden');g.querySelector('line').setAttribute('x1',xx);g.querySelector('line').setAttribute('x2',xx);g.querySelector('circle').setAttribute('cx',xx);g.querySelector('circle').setAttribute('cy',yy);const r=svg.getBoundingClientRect(),sc=r.width/svg.viewBox.baseVal.width,t=new Date(Date.now()+h*36e5);showTip(pct(v,1),`${h?`+${h}시간 · `:'지금 · '}${t.getMonth()+1}/${t.getDate()} ${t.getHours()}시`,r.left+xx*sc,r.top+yy*sc);}

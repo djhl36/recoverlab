@@ -261,3 +261,26 @@ html:has(body.app-mode){overscroll-behavior-y:contain}
 .a-record-due{background:#e3f6f2;border-color:#b8e3da}
 .a-record-btns{display:flex;align-items:center;gap:2px;flex:none}
 .a-verline select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff}
+
+/* V1.9.4 홈: 도는 근육 모형 · 운동 시작 묶음 */
+.a-av{position:relative;height:340px;margin:0 -6px}
+.a-av canvas{display:block;width:100%;height:100%;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:grab}
+.a-av-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;font-size:12px;color:var(--a-ink2);font-weight:600;margin-top:2px}
+.a-av-legend span{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.a-lg{display:inline-block;width:9px;height:9px}
+.a-lg.good{background:var(--a-good);border-radius:50%}
+.a-lg.warn{background:var(--a-warn);transform:rotate(45deg) scale(.9)}
+.a-lg.crit{background:var(--a-crit);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.a-av-hint{text-align:center;margin:6px 0 0}
+.a-av-card .a-details{margin-top:10px}
+.a-start-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.a-start-btn{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:62px;padding:10px 14px;border:1px solid var(--line);background:#fff;border-radius:14px;text-align:left;min-width:0}
+.a-start-btn b{font-size:14.5px;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.a-start-btn small{font-size:12px;color:var(--muted)}
+.a-start-btn:active{transform:scale(.98)}
+.a-start-empty{flex-direction:row;align-items:center;justify-content:space-between;background:var(--teal);border-color:var(--teal);color:#fff!important}
+.a-start-empty span{font-size:22px;font-weight:700;line-height:1}
+.a-start-grid .a-wide{grid-column:1/-1}
+/* 그래프: 길게 눌러도 글자 선택 · 메뉴 대신 보조선 */
+.viz,.a-hbars{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.viz-scrub{touch-action:pan-y}

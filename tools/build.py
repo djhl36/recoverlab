@@ -107,7 +107,7 @@ const RCACHE='rl-reminders',RFILE='./__rl_reminders.json';
 async function remindNow(){const c=await caches.open(RCACHE),hit=await c.match(RFILE);if(!hit)return;const f=await hit.json(),now=Date.now();
  const due=(f.items||[]).filter(x=>!x.sent&&x.at<=now&&now<x.until);if(!due.length)return;
  const ws=await self.clients.matchAll({type:'window'});if(ws.some(w=>w.visibilityState==='visible'))return;
- for(const x of due){await self.registration.showNotification(x.title+' · 회복 체크',{body:'운동 후 '+x.h+'시간 · 지금 피로'+(x.h<=4?'와 먹은 음식':'')+'을 기록하세요.',tag:x.key,icon:'icon-192.png',data:{wid:x.wid}});x.sent=true;}
+ for(const x of due){await self.registration.showNotification(x.title+' · 회복 체크',{body:'운동 후 '+x.h+'시간 · 지금 피로'+(x.h<=4?'와 먹은 음식을':'를')+' 기록하세요.',tag:x.key,icon:'icon-192.png',data:{wid:x.wid}});x.sent=true;}
  await c.put(RFILE,new Response(JSON.stringify(f),{headers:{'content-type':'application/json'}}));}
 self.addEventListener('periodicsync',e=>{if(e.tag==='rl-remind')e.waitUntil(remindNow().catch(()=>{}));});
 self.addEventListener('notificationclick',e=>{e.notification.close();const wid=(e.notification.data||{}).wid||'';e.waitUntil((async()=>{

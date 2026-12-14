@@ -1,8 +1,8 @@
-// ===== RecoverLab V1.9.4 · 운동 기록 앱 화면 (안드로이드 설치형 웹앱) =====
+// ===== RecoverLab V1.9.5 · 운동 기록 앱 화면 (안드로이드 설치형 웹앱) =====
 // 루틴 · 실시간 운동 기록(세트별 kg · 회 · RIR, 휴식 타이머) · 근육별 손상·회복(여러 운동 누적 + 이전 운동 잔여) · 운동 직후 기록과 음식 · 주/월/연 리포트.
 // 계산 엔진(기계적 일 · 손상 변환 · 회복 곡선 · 개인 보정)은 V1.7 그대로 쓰고, 기존 화면은 "실험실"로 남깁니다.
 (()=>{'use strict';
-const APP_VER='V1.9.4';
+const APP_VER='V1.9.5';
 for(const k of ['workouts','routines','active','foods','app'])if(!USER_KINDS.includes(k))USER_KINDS.push(k);
 const K={workouts:userKey('workouts'),routines:userKey('routines'),active:userKey('active'),foods:userKey('foods'),app:userKey('app')};
 const MUS=Object.keys(SUSCEPT);
@@ -229,6 +229,19 @@ function openCheckFor(id){const w=recordTarget(id);if(!w){toast('먼저 운동�
 function recordCard(){const w=recordTarget();if(!w)return'';const d=dueReminds()[0],nx=d?null:nextRemind();
  const sub=d?`<b>${esc(d.title)} 후 ${d.h}시간</b> · 지금 기록할 때입니다${d.h<=4?' (식사 포함)':''}`:`최근 운동 ${esc(w.title)} · 끝난 지 ${agoText(w.ended_at)}${nx?` · 다음 알림 ${whenText(nx.at)}`:''}`;
  return `<section class="a-card a-record${d?' a-record-due':''}"><div class="a-grow"><h2>주관적 피로 기록</h2><p class="a-small${d?'':' a-muted'}">${sub}</p></div><div class="a-record-btns"><button class="a-btn a-btn-teal a-btn-small" data-a="fatigueRec" data-id="${esc(d?d.wid:w.id)}">기록하기</button>${d?`<button class="a-icon-btn" data-a="remindSkip" data-k="${esc(d.key)}" aria-label="이번 알림 넘기기">✕</button>`:''}</div></section>`;}
+// 홈 오른쪽 위: 가장 최근 운동의 지금 시점(운동 후 2 · 24 · 48시간 …)과 피로 기록 버튼. 시간이 지나면 다음 시점으로 저절로 바뀝니다.
+// 시점 구간은 회복 체크 알림과 같습니다(그 시점 30분 전부터 다음 시점 30분 전까지, 마지막 시점은 24시간). 밤 미루기는 알림에만 씁니다.
+// 알림 시점을 모두 끈 경우에도 2 · 24 · 48시간으로 보여 줍니다.
+function checkPhase(w){const end=Date.parse(w.ended_at),eh=(Date.now()-end)/36e5,rm=remindMarks(),ms=rm.length?rm:[2,24,48],cks=arr(w.checkins);
+ const ph=ms.map((h,i)=>{const nh=ms[i+1]??h+24;return{h,from:h-.5,to:nh-.5,done:cks.some(c=>c.hours>=h-.5&&c.hours<nh-.5)};});
+ return{end,eh,cur:ph.find(p=>eh>=p.from&&eh<p.to)||null,next:ph.find(p=>eh<p.from)||null};}
+function checkWidget(){const w=recordTarget();if(!w)return'';const p=checkPhase(w),c=p.cur,due=Boolean(c&&!c.done),at=h=>whenText(p.end+h*36e5);let t,sub;
+ if(c){t=`운동 후 ${c.h}시간`;sub=!c.done?`지금 기록할 때${c.h<=4?' · 식사 포함':''}`:p.next?`기록함 · 다음 ${p.next.h}시간 ${at(p.next.h)}`:'기록함';}
+ else if(p.next){t=`운동 후 ${p.next.h}시간`;sub=`${at(p.next.h)}부터`;}
+ else{t=`운동 후 ${agoText(w.ended_at)}`;sub=esc(w.title);}
+ return `<div class="a-ck${due?' a-ck-due':''}" id="ckWidget"><span class="a-ck-t">${due?'<i class="a-ck-dot" aria-hidden="true"></i>':c?.done?'<b aria-hidden="true">✓</b>':''}${t}</span><span class="a-ck-s">${sub}</span><button class="a-ck-btn" data-a="fatigueRec" data-id="${esc(w.id)}">주관적 피로 기록</button></div>`;}
+// 홈이 열려 있는 동안 20초마다 시점을 다시 계산해 바뀐 경우에만 바꿉니다.
+setInterval(()=>{const el=$('ckWidget');if(!el||document.hidden)return;const t=document.createElement('div');t.innerHTML=checkWidget();const n=t.firstElementChild;if(n&&(n.textContent!==el.textContent||n.className!==el.className))el.replaceWith(n);},20000);
 function notiPerm(){return 'Notification' in window?Notification.permission:'unsupported';}
 function remindCard(){const R=DB.app.remind,perm=notiPerm(),nx=nextRemind();
  return `<section class="a-card"><h2>회복 체크 알림</h2><p class="a-small a-muted">운동이 끝난 뒤 정한 시점에 주관적 피로 기록을 알려 줍니다. 2시간 뒤에는 식사도 함께 기록합니다.</p>
@@ -256,7 +269,7 @@ async function fireRemindNow(){if(!('caches' in window))return;const f=await rea
 async function regPeriodic(){try{const reg=swReg;if(!reg||!('periodicSync' in reg)||notiPerm()!=='granted')return;const st=await navigator.permissions?.query({name:'periodic-background-sync'}).catch(()=>null);if(st&&st.state!=='granted')return;await reg.periodicSync.register('rl-remind',{minInterval:60*60e3});}catch(e){}}
 TABS.home=()=>{const wk=pool().slice().sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)),u=activeUser();
   return{top:topBar(`<span class="a-brand">RecoverLab</span>`,{right:`<button class="a-pill-btn" data-a="tab" data-t="me">${esc(u.name)}</button>`}),
-  body:`${updateBanner()}${installBanner()}${STORAGE_OK?'':'<div class="a-banner">▲ 이 방식으로 연 페이지에서는 브라우저 저장소를 쓸 수 없어 <b>기록이 저장되지 않습니다</b>. 웹 주소(https)로 열거나 다른 브라우저로 여세요.</div>'}${usingDemo()?'<div class="a-banner">예시 운동 기록을 보고 있습니다. 실제 운동을 기록하면 예시는 계산에서 빠집니다. <button class="a-link" data-a="clearDemo">예시 지우기</button></div>':''}${avatarCard()}${startCard()}${recordCard()}
+  body:`${updateBanner()}${installBanner()}${STORAGE_OK?'':'<div class="a-banner">▲ 이 방식으로 연 페이지에서는 브라우저 저장소를 쓸 수 없어 <b>기록이 저장되지 않습니다</b>. 웹 주소(https)로 열거나 다른 브라우저로 여세요.</div>'}${usingDemo()?'<div class="a-banner">예시 운동 기록을 보고 있습니다. 실제 운동을 기록하면 예시는 계산에서 빠집니다. <button class="a-link" data-a="clearDemo">예시 지우기</button></div>':''}${avatarCard()}${startCard()}
   <section class="a-card"><div class="a-card-head"><h2>최근 운동</h2>${wk.length?'<button class="a-link" data-a="push" data-s="history">전체 기록 →</button>':''}</div>${wk.length?wk.slice(0,5).map(feedCard).join(''):'<p class="a-muted">아직 운동 기록이 없습니다. 운동을 시작하면 시간이 측정되고, 세트마다 kg · 횟수 · RIR을 기록합니다.</p><button class="a-link" data-a="makeDemo">예시 운동 기록 만들기</button>'}</section>`,after:avStart};}
 function muscleRow(x,click=true){const s=ST[x.status];return `<button class="a-mrow" ${click?`data-a="muscle" data-m="${x.m}"`:'disabled'}><span class="a-status ${s.cls}"><i>${s.i}</i>${s.t}</span><span class="a-mname">${esc(mName(x.m))}</span><span class="a-mval">${x.status==='fresh'?'—':pct(x.q,0)}</span><span class="a-meta">${x.status==='fresh'?'최근 30일 부하 없음':x.status==='good'?'운동 가능 범위':etaText(x.ready)}</span></button>`;}
 function wStats(w){let vol=0,sets=0;for(const e of arr(w.exercises))for(const s of workingSets(e)){vol+=s.kg*s.reps;sets++;}return{vol,sets,dur:w.duration_s||0};}
@@ -346,10 +359,11 @@ avReduce.addEventListener?.('change',()=>{if(av.cv&&av.cv.isConnected)avDraw();}
 function topRoutines(n=3){const since=Date.now()-90*864e5,cnt={};for(const w of DB.workouts)if(w.routine_id&&Date.parse(w.started_at)>=since)cnt[w.routine_id]=(cnt[w.routine_id]||0)+1;
  return DB.routines.map((r,i)=>({r,i,n:cnt[r.id]||0,t:Date.parse(r.last_used||'')||0})).sort((a,b)=>b.n-a.n||b.t-a.t||a.i-b.i).slice(0,n);}
 function avatarCard(){const d=avData(),bt=labSettings().signal_body_percent??95,loaded=MUS.filter(m=>d[m]&&!d[m].fresh).length,st=muscleState(),list=MUS.map(m=>({m,...st[m]})).sort((a,b)=>(a.status==='fresh')-(b.status==='fresh')||a.q-b.q);
- return `<section class="a-card a-av-card"><div class="a-card-head"><h2>근육 회복 상태</h2><button class="a-link" data-a="tab" data-t="recovery">회복 곡선 →</button></div>
+ const n=k=>MUS.filter(m=>d[m]?.cls===k).length;
+ return `<section class="a-card a-av-card"><div class="a-av-head"><div><h2>근육 회복 상태</h2><p class="a-av-sum" aria-label="초록 ${n('good')}개, 노랑 ${n('warn')}개, 빨강 ${n('crit')}개"><span><i class="a-lg good"></i>${n('good')}</span><span><i class="a-lg warn"></i>${n('warn')}</span><span><i class="a-lg crit"></i>${n('crit')}</span></p></div>${checkWidget()}</div>
  <div class="a-av"><canvas id="avatarCv" role="img" aria-label="${esc(avAria(d))}"></canvas></div>
  <div class="a-av-legend" aria-hidden="true"><span><i class="a-lg good"></i>≥ ${bt}%</span><span><i class="a-lg warn"></i>80–${bt}%</span><span><i class="a-lg crit"></i>&lt; 80% · 통증</span></div>
- <p class="a-small a-muted a-av-hint">${loaded?'':'최근 30일 운동 기록이 없어 모든 근육이 회복된 상태입니다. '}좌우로 끌어 돌려 보고, 근육을 누르면 회복 곡선을 엽니다.</p>
+ <p class="a-small a-muted a-av-hint">${loaded?'':'최근 30일 운동 기록이 없어 모든 근육이 회복된 상태입니다. '}끌어서 돌리고, 근육을 누르면 회복 곡선을 엽니다.</p>
  <details class="a-details"><summary>근육별 목록</summary>${list.map(x=>muscleRow(x)).join('')}</details></section>`;}
 function startCard(){const tops=topRoutines(3);
  const btn=({r,n})=>`<button class="a-start-btn" data-a="startRoutine" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><small>운동 ${arr(r.exercises).length}개${n?` · 최근 ${n}회`:''}</small></button>`;

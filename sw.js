@@ -2,7 +2,7 @@
 // 화면(HTML) · 아이콘 · 매니페스트는 이 버전의 보관본으로 바로 엽니다. 브라우저가 바뀐 sw.js를 찾으면 새 버전을 통째로 받아 기다리게 하고,
 // 앱이 SKIP_WAITING을 보내면 바꿉니다(앱을 모두 닫으면 브라우저가 알아서 바꾸기도 합니다).
 // 다른 사이트(영양 API 등) 요청과 사용자 데이터(localStorage)는 건드리지 않습니다.
-const BUILD="7fd4867a95",VER="V1.9.4",NOTES="홈: 도는 근육 모형(근육별 회복 %·색), 자주 쓴 루틴으로 바로 운동 시작 · 회복 그래프를 길게 눌러도 정보가 보이게 고침";
+const BUILD="2ec75a4908",VER="V1.9.5",NOTES="홈 오른쪽 위에 '운동 후 N시간 · 주관적 피로 기록' 버튼 (시간이 지나면 24 · 48시간으로 바뀜)";
 const CACHE='recoverlab-'+BUILD,ROOT=new URL('./',self.location).pathname;
 const ASSETS=['./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
 self.addEventListener('install',e=>{e.waitUntil((async()=>{

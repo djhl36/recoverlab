@@ -255,3 +255,9 @@ button.a-setno:hover{background:var(--a-soft)}
 .a-install{display:flex;align-items:center;gap:8px;background:#e3f6f2;border-color:#b8e3da;color:#173b39}
 html:has(body.app-mode){overscroll-behavior-y:contain}
 .a-verline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+.a-record{display:flex;align-items:center;gap:10px}
+.a-record h2{margin:0 0 4px}
+.a-record p{margin:0}
+.a-record-due{background:#e3f6f2;border-color:#b8e3da}
+.a-record-btns{display:flex;align-items:center;gap:2px;flex:none}
+.a-verline select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff}

@@ -1,8 +1,8 @@
-// ===== RecoverLab V1.9.2 · 운동 기록 앱 화면 (안드로이드 설치형 웹앱) =====
+// ===== RecoverLab V1.9.3 · 운동 기록 앱 화면 (안드로이드 설치형 웹앱) =====
 // 루틴 · 실시간 운동 기록(세트별 kg · 회 · RIR, 휴식 타이머) · 근육별 손상·회복(여러 운동 누적 + 이전 운동 잔여) · 운동 직후 기록과 음식 · 주/월/연 리포트.
 // 계산 엔진(기계적 일 · 손상 변환 · 회복 곡선 · 개인 보정)은 V1.7 그대로 쓰고, 기존 화면은 "실험실"로 남깁니다.
 (()=>{'use strict';
-const APP_VER='V1.9.2';
+const APP_VER='V1.9.3';
 for(const k of ['workouts','routines','active','foods','app'])if(!USER_KINDS.includes(k))USER_KINDS.push(k);
 const K={workouts:userKey('workouts'),routines:userKey('routines'),active:userKey('active'),foods:userKey('foods'),app:userKey('app')};
 const MUS=Object.keys(SUSCEPT);
@@ -11,7 +11,9 @@ const NOV=[[1,'처음 해봄'],[.67,'초보'],[.33,'중급'],[0,'숙련']];
 const REST_OPTS=[0,30,45,60,90,120,150,180,240,300];
 const SET_TYPES={N:'일반',W:'웜업',D:'드롭',F:'실패'};
 const ST={good:{i:'✓',t:'준비',cls:'good'},warn:{i:'◐',t:'회복 중',cls:'warn'},crit:{i:'▲',t:'회복 필요',cls:'crit'},fresh:{i:'✓',t:'최근 부하 없음',cls:'good'}};
-const APPDEF={rest:90,level:.33,customs:[],keepAwake:1,installHide:0,api:{preset:'mfds',endpoint:'',key:'',keyParam:'serviceKey',queryParam:'',extra:'type=json&pageNo=1&numOfRows=10',fields:{name:'',base:'',kcal:'',carb:'',protein:'',fat:''}}};
+// 회복 체크 알림 시점 · 밤 미루기 선택지 (설정을 읽을 때 쓰므로 앞에 둡니다)
+const REMIND_MARKS=[12,24,36,48,72],QUIET_OPTS=[['off','끔'],['23-7','23시 – 7시'],['22-8','22시 – 8시'],['0-9','0시 – 9시']];
+const APPDEF={rest:90,level:.33,customs:[],keepAwake:1,installHide:0,remind:{r2:1,marks:[24,48],quiet:'23-7'},remindSkip:[],api:{preset:'mfds',endpoint:'',key:'',keyParam:'serviceKey',queryParam:'',extra:'type=json&pageNo=1&numOfRows=10',fields:{name:'',base:'',kcal:'',carb:'',protein:'',fat:''}}};
 // 정밀 모델(V1.5–V1.7) 운동의 장비 표시
 const EQUIP={biceps_curl:'덤벨',leg_curl:'머신',squat:'바벨',bench_press:'바벨',lat_pulldown:'케이블',deadlift:'바벨',lateral_raise:'덤벨',overhead_press:'바벨'};
 const LOAD_NOTE={biceps_curl:'kg/손',lateral_raise:'kg/손',leg_curl:'기구 표시 kg',lat_pulldown:'기구 표시 kg'};
@@ -58,7 +60,7 @@ function etaText(h){if(h==null)return '30일 이후';if(h<=0)return '지금';con
 // ---------- 저장 ----------
 function loadKey(k,f){const v=readStore(K[k],null);return v??f;}
 const DB={workouts:arr(loadKey('workouts',[])).filter(w=>w&&w.id&&w.started_at),routines:arr(loadKey('routines',[])).filter(r=>r&&r.id),foods:obj(loadKey('foods',{})),app:{...APPDEF,...obj(loadKey('app',{}))},active:loadKey('active',null)};
-{const st=obj(DB.app.api);DB.app.api={...APPDEF.api,...st,fields:{...APPDEF.api.fields,...obj(st.fields)}};if(!st.preset&&st.endpoint)DB.app.api.preset='custom';if(!['mfds','custom'].includes(DB.app.api.preset))DB.app.api.preset='mfds';}DB.app.customs=arr(DB.app.customs);
+{const st=obj(DB.app.api);DB.app.api={...APPDEF.api,...st,fields:{...APPDEF.api.fields,...obj(st.fields)}};if(!st.preset&&st.endpoint)DB.app.api.preset='custom';if(!['mfds','custom'].includes(DB.app.api.preset))DB.app.api.preset='mfds';}DB.app.customs=arr(DB.app.customs);DB.app.remind=cleanRemind(DB.app.remind);DB.app.remindSkip=arr(DB.app.remindSkip).filter(k=>typeof k==='string').slice(-200);
 // 이 페이지를 연 방식에서 브라우저 저장소(localStorage)를 쓸 수 있는지 확인합니다.
 const STORAGE_OK=(()=>{try{const k='recoverlab.__probe';localStorage.setItem(k,'1');const ok=localStorage.getItem(k)==='1';localStorage.removeItem(k);return ok;}catch(e){return false;}})();
 let dataVer=0;
@@ -158,7 +160,7 @@ function icon(n){return `<svg viewBox="0 0 24 24" aria-hidden="true" class="a-ic
 function render(){hideTip();const scr=S.stack.at(-1),v=scr?SCREENS[scr.name](scr):TABS[S.tab]();$('appTop').innerHTML=v.top;$('appMain').innerHTML=v.body;
  $('appNav').hidden=Boolean(scr&&scr.name!=='history');for(const b of $('appNav').querySelectorAll('button'))b.classList.toggle('on',!scr&&b.dataset.tab===S.tab);
  const lb=$('liveBar');lb.hidden=!(DB.active&&!S.stack.some(s=>(s.name==='live'||s.name==='finish')&&!s.edit));if(!lb.hidden)lb.innerHTML=`<button data-a="openLive"><span class="a-dot"></span><b>운동 진행 중</b> · <span data-clock="live">${clock((Date.now()-Date.parse(DB.active.started_at))/1000)}</span><span class="a-grow"></span>계속하기 →</button>`;
- renderRest();v.after&&v.after();syncNav();syncWake();}
+ renderRest();v.after&&v.after();syncNav();syncWake();remindSoon();}
 // ===== 안드로이드 · 설치형 웹앱 =====
 // 뒤로 가기(제스처·버튼): 하위 화면 · 하단 메뉴 · 홈 이외 탭 · 실험실이 열려 있으면 브라우저 기록 한 칸을 걸어 두고, 뒤로 가기를 앱 안의 '뒤로'로 바꿉니다.
 let navGuard=false,navSkip=false;
@@ -200,12 +202,64 @@ function topBar(title,{back=false,right=''}={}){return `${back?'<button class="a
 
 // ===== 홈 =====
 const TABS={},SCREENS={};
+// ===== 주관적 피로 기록 · 회복 체크 알림 =====
+// 피로 기록은 진행 중인 운동과 별개로, 가장 최근에 끝난 운동(또는 고른 운동) 기준 경과 시간과 함께 저장합니다.
+// 알림: 운동이 끝나고 2시간(피로 · 식사)과 사용자가 고른 시점(12 · 24 · 36 · 48 · 72시간). 밤 시간대는 아침으로 미룹니다.
+// 안드로이드 크롬의 웹앱은 닫혀 있을 때 정해진 시각에 스스로 깨어날 수 없습니다. 그래서
+//  ① 앱이 켜져 있으면 그 시각에 알리고, ② 앱을 열면 '지금 기록할 때'로 보여 주고,
+//  ③ 설치된 앱이면 브라우저가 주기적 백그라운드 동기화를 허락할 때(보통 하루 한두 번) 서비스 워커가 놓친 알림을 보냅니다.
+const RCACHE='rl-reminders',RFILE='./__rl_reminders.json';
+function cleanRemind(r){r=obj(r);const marks=[...new Set(arr(r.marks).map(Number).filter(v=>REMIND_MARKS.includes(v)))].sort((a,b)=>a-b);return{r2:r.r2===0?0:1,marks:Array.isArray(r.marks)?marks:[24,48],quiet:QUIET_OPTS.some(([k])=>k===r.quiet)?r.quiet:'23-7'};}
+function quietShift(t){const q=DB.app.remind.quiet;if(q==='off')return t;const [a,b]=q.split('-').map(Number),d=new Date(t),h=d.getHours()+d.getMinutes()/60;if(!(a>b?(h>=a||h<b):(h>=a&&h<b)))return t;const e=new Date(t);e.setHours(b,0,0,0);if(e.getTime()<=t)e.setDate(e.getDate()+1);return e.getTime();}
+function remindMarks(){const R=DB.app.remind;return[...(R.r2?[2]:[]),...R.marks];}
+// 운동 하나의 알림들: 알릴 시각(at), 유효 기간(until: 다음 시점까지, 마지막은 +24시간), 그 구간에 기록했거나 넘겼는지(done)
+function remindsOf(w){const end=Date.parse(w.ended_at);if(!(end>0)||w.demo)return[];const ms=remindMarks(),cks=arr(w.checkins),skip=arr(DB.app.remindSkip);
+ return ms.map((h,i)=>{const nh=ms[i+1]??h+24,at=quietShift(end+h*36e5),until=Math.max(at+2*36e5,end+nh*36e5),key=w.id+'@'+h;return{key,wid:w.id,h,at,until,title:w.title,done:skip.includes(key)||cks.some(c=>c.hours>=h-.5&&c.hours<nh-.5)};});}
+function allReminds(){const lim=Date.now()-8*864e5;return DB.workouts.filter(w=>!w.demo&&Date.parse(w.ended_at)>lim).flatMap(remindsOf);}
+function dueReminds(){const now=Date.now();return allReminds().filter(r=>!r.done&&r.at<=now&&now<r.until).sort((a,b)=>b.at-a.at);}
+function nextRemind(){const now=Date.now();return allReminds().filter(r=>!r.done&&r.at>now).sort((a,b)=>a.at-b.at)[0]||null;}
+function elapsedH(w){const h=Math.max(0,(Date.now()-Date.parse(w.ended_at))/36e5);return h<12?Math.round(h*10)/10:Math.round(h);}
+function agoText(iso){const m=Math.max(0,Math.round((Date.now()-Date.parse(iso))/6e4));return m<60?`${m}분`:m<48*60?`${fmt(m/60,m<600?1:0)}시간`:`${Math.floor(m/1440)}일 ${Math.round(m%1440/60)}시간`;}
+function hm(t){const d=new Date(t);return `${d.getHours()<12?'오전':'오후'} ${(d.getHours()+11)%12+1}:${String(d.getMinutes()).padStart(2,'0')}`;}
+function whenText(t){const d=new Date(t),a=new Date(),n=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(a.getFullYear(),a.getMonth(),a.getDate()))/864e5);return `${n===0?'오늘':n===1?'내일':n===2?'모레':`${d.getMonth()+1}/${d.getDate()}`} ${hm(t)}`;}
+function remindBody(x){return `운동 후 ${x.h}시간 · 지금 피로${x.h<=4?'와 먹은 음식':''}을 기록하세요.`;}
+// 피로 기록 대상: 고른 운동, 없으면 가장 최근에 끝난 운동(진행 중인 운동은 제외)
+function recordTarget(id){const ws=pool().filter(w=>w.ended_at).sort((a,b)=>Date.parse(b.ended_at)-Date.parse(a.ended_at));return(id&&DB.workouts.find(w=>w.id===id&&w.ended_at))||ws[0]||null;}
+function openCheckFor(id){const w=recordTarget(id);if(!w){toast('먼저 운동을 기록하세요. 피로는 운동 후 경과 시간과 함께 저장됩니다.');return;}if(document.body.classList.contains('lab-mode'))setMode(false);if(!$('sheet').hidden)closeSheet();S.check=null;resetFoodForm();S.stack=S.stack.filter(x=>x.name!=='check');push('check',{id:w.id});}
+function recordCard(){const w=recordTarget();if(!w)return'';const d=dueReminds()[0],nx=d?null:nextRemind();
+ const sub=d?`<b>${esc(d.title)} 후 ${d.h}시간</b> · 지금 기록할 때입니다${d.h<=4?' (식사 포함)':''}`:`최근 운동 ${esc(w.title)} · 끝난 지 ${agoText(w.ended_at)}${nx?` · 다음 알림 ${whenText(nx.at)}`:''}`;
+ return `<section class="a-card a-record${d?' a-record-due':''}"><div class="a-grow"><h2>주관적 피로 기록</h2><p class="a-small${d?'':' a-muted'}">${sub}</p></div><div class="a-record-btns"><button class="a-btn a-btn-teal a-btn-small" data-a="fatigueRec" data-id="${esc(d?d.wid:w.id)}">기록하기</button>${d?`<button class="a-icon-btn" data-a="remindSkip" data-k="${esc(d.key)}" aria-label="이번 알림 넘기기">✕</button>`:''}</div></section>`;}
+function notiPerm(){return 'Notification' in window?Notification.permission:'unsupported';}
+function remindCard(){const R=DB.app.remind,perm=notiPerm(),nx=nextRemind();
+ return `<section class="a-card"><h2>회복 체크 알림</h2><p class="a-small a-muted">운동이 끝난 뒤 정한 시점에 주관적 피로 기록을 알려 줍니다. 2시간 뒤에는 식사도 함께 기록합니다.</p>
+ <label class="a-check-line"><input type="checkbox" data-rm="r2" ${R.r2?'checked':''}> 운동 2시간 뒤 (피로 · 식사)</label>
+ <p class="a-small a-gap">추가 알림 (운동 후)</p><div class="a-chips" role="group" aria-label="추가 알림 시점">${REMIND_MARKS.map(h=>`<button class="a-chip-btn ${R.marks.includes(h)?'on':''}" data-a="remindMark" data-h="${h}" aria-pressed="${R.marks.includes(h)}">${h}시간</button>`).join('')}</div>
+ <div class="a-verline"><label class="a-small" for="rmQuiet">밤에는 아침으로 미루기</label><select id="rmQuiet" data-rm="quiet">${QUIET_OPTS.map(([k,t])=>`<option value="${k}" ${R.quiet===k?'selected':''}>${t}</option>`).join('')}</select></div>
+ <div class="a-verline"><span class="a-small">알림 권한: <b>${perm==='granted'?'허용됨':perm==='denied'?'차단됨':perm==='unsupported'?'지원 안 됨':'아직 허용 전'}</b></span>${perm==='granted'?'<button class="a-btn a-btn-small a-btn-soft" data-a="notiTest">시험 알림</button>':perm==='default'?'<button class="a-btn a-btn-small a-btn-teal" data-a="notiOn">알림 허용</button>':''}</div>
+ ${perm==='denied'?'<p class="a-small a-warn-text">크롬 → 설정 → 사이트 설정 → 알림에서 이 사이트를 허용하세요.</p>':''}<p class="a-small a-muted">${nx?`다음 알림: ${esc(nx.title)} 후 ${nx.h}시간 · ${whenText(nx.at)}. `:''}앱이 닫혀 있으면 그 시각에 바로 울리지 않을 수 있습니다. 안드로이드 크롬은 웹앱이 정해진 시각에 스스로 깨어나지 못하게 해서, 앱을 열면 '지금 기록할 때'로 보여 주고, 설치된 앱이면 브라우저가 허락할 때(보통 하루 한두 번) 놓친 알림을 보냅니다.</p></section>`;}
+// 알림 일정을 서비스 워커와 같은 캐시에 두고(보낸 것 표시 포함), 앱이 켜져 있는 동안 다음 알림을 예약합니다.
+let remindTimer=null,remindDeb=null,remindQ=Promise.resolve();
+// 일정 파일 읽기·쓰기는 한 번에 하나씩(보낸 표시가 덮여 두 번 알리지 않도록)
+function remindLock(f){return remindQ=remindQ.then(f,f).catch(()=>{});}
+function remindSoon(){clearTimeout(remindDeb);remindDeb=setTimeout(syncReminds,800);}
+async function readRemindFile(){try{const r=await(await caches.open(RCACHE)).match(RFILE);return r?await r.json():{items:[]};}catch(e){return{items:[]};}}
+async function writeRemindFile(f){try{await(await caches.open(RCACHE)).put(RFILE,new Response(JSON.stringify(f),{headers:{'content-type':'application/json'}}));}catch(e){}}
+function syncReminds(){return remindLock(syncRemindsNow);}
+async function syncRemindsNow(){if(!('caches' in window))return;const old=await readRemindFile(),sent=new Set(arr(old.items).filter(x=>x.sent).map(x=>x.key)),now=Date.now();
+ const items=allReminds().filter(r=>!r.done&&r.until>now).map(r=>({key:r.key,wid:r.wid,h:r.h,at:r.at,until:r.until,title:r.title,sent:sent.has(r.key)}));await writeRemindFile({items,updated:now});
+ clearTimeout(remindTimer);const nx=items.filter(x=>!x.sent&&x.at>now).sort((a,b)=>a.at-b.at)[0];if(nx)remindTimer=setTimeout(fireRemind,Math.min(nx.at-now+500,2**31-1));}
+async function showRemind(x){try{const reg=swReg||await navigator.serviceWorker?.getRegistration();const opt={body:remindBody(x),tag:x.key,icon:'icon-192.png',data:{wid:x.wid}};if(reg)await reg.showNotification(`${x.title} · 회복 체크`,opt);else new Notification(`${x.title} · 회복 체크`,opt);return true;}catch(e){return false;}}
+// 지금 알릴 것: 화면을 보고 있으면 앱 안에서(홈 카드 · 안내), 아니면 시스템 알림. 보낸 것은 표시해 두 번 알리지 않습니다.
+function fireRemind(){return remindLock(fireRemindNow).then(syncReminds);}
+async function fireRemindNow(){if(!('caches' in window))return;const f=await readRemindFile(),now=Date.now(),due=arr(f.items).filter(x=>!x.sent&&x.at<=now&&now<x.until);
+ if(due.length){if(document.visibilityState==='visible'){if(S.stack.length||S.tab!=='home'||document.body.classList.contains('lab-mode'))toast(`${due[0].title} 후 ${due[0].h}시간 · 피로 기록할 때입니다.`);softRender();}else if(notiPerm()==='granted')for(const x of due)await showRemind(x);for(const x of due)x.sent=true;await writeRemindFile(f);}}
+async function regPeriodic(){try{const reg=swReg;if(!reg||!('periodicSync' in reg)||notiPerm()!=='granted')return;const st=await navigator.permissions?.query({name:'periodic-background-sync'}).catch(()=>null);if(st&&st.state!=='granted')return;await reg.periodicSync.register('rl-remind',{minInterval:60*60e3});}catch(e){}}
 TABS.home=()=>{const st=muscleState(),list=MUS.map(m=>({m,...st[m]})).sort((a,b)=>(a.status==='fresh')-(b.status==='fresh')||a.q-b.q),wk=pool().slice().sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)),u=activeUser();
  const loaded=list.filter(x=>x.status!=='fresh');
  const rec=loaded.length?loaded.slice(0,6).map(x=>muscleRow(x)).join('')+(loaded.length>6?`<button class="a-link" data-a="tab" data-t="recovery">전체 ${loaded.length}개 근육 보기 →</button>`:''):'<p class="a-muted">최근 30일 운동 기록이 없어 모든 근육이 회복된 상태로 봅니다. 운동을 기록하면 근육별 손상·회복이 여기에 나타납니다.</p>';
  const rts=DB.routines.slice(0,3).map(r=>`<button class="a-chip-btn" data-a="startRoutine" data-id="${esc(r.id)}">▶ ${esc(r.name)}</button>`).join('');
  return{top:topBar(`<span class="a-brand">RecoverLab</span>`,{right:`<button class="a-pill-btn" data-a="tab" data-t="me">${esc(u.name)}</button>`}),
- body:`${updateBanner()}${installBanner()}${STORAGE_OK?'':'<div class="a-banner">▲ 이 방식으로 연 페이지에서는 브라우저 저장소를 쓸 수 없어 <b>기록이 저장되지 않습니다</b>. 웹 주소(https)로 열거나 다른 브라우저로 여세요.</div>'}${usingDemo()?'<div class="a-banner">예시 운동 기록을 보고 있습니다. 실제 운동을 기록하면 예시는 계산에서 빠집니다. <button class="a-link" data-a="clearDemo">예시 지우기</button></div>':''}
+ body:`${updateBanner()}${installBanner()}${STORAGE_OK?'':'<div class="a-banner">▲ 이 방식으로 연 페이지에서는 브라우저 저장소를 쓸 수 없어 <b>기록이 저장되지 않습니다</b>. 웹 주소(https)로 열거나 다른 브라우저로 여세요.</div>'}${usingDemo()?'<div class="a-banner">예시 운동 기록을 보고 있습니다. 실제 운동을 기록하면 예시는 계산에서 빠집니다. <button class="a-link" data-a="clearDemo">예시 지우기</button></div>':''}${recordCard()}
  <section class="a-card"><div class="a-card-head"><h2>지금 근육 회복 상태</h2><span class="a-muted a-small">기준: 기능 ≥ ${labSettings().signal_body_percent}% + 재점검 조건</span></div>${rec}</section>
  <section class="a-card"><h2>운동 시작</h2><button class="a-btn a-btn-teal a-block" data-a="startEmpty">＋ 빈 운동 시작</button>${rts?`<div class="a-chips">${rts}</div>`:'<p class="a-muted a-small">자주 하는 운동은 루틴으로 만들어 두면 한 번에 시작할 수 있습니다. <button class="a-link" data-a="newRoutine">새 루틴 만들기</button></p>'}</section>
  <section class="a-card"><div class="a-card-head"><h2>최근 운동</h2>${wk.length?'<button class="a-link" data-a="push" data-s="history">전체 기록 →</button>':''}</div>${wk.length?wk.slice(0,5).map(feedCard).join(''):'<p class="a-muted">아직 운동 기록이 없습니다. 운동을 시작하면 시간이 측정되고, 세트마다 kg · 횟수 · RIR을 기록합니다.</p><button class="a-link" data-a="makeDemo">예시 운동 기록 만들기</button>'}</section>`};}
@@ -378,8 +432,9 @@ SCREENS.detail=scr=>{const w=DB.workouts.find(x=>x.id===scr.id);if(!w){S.stack.p
  <section class="a-card"><h2>운동</h2>${exs}</section>
  <section class="a-card"><div class="a-card-head"><h2>운동 직후 기록</h2><button class="a-btn a-btn-small" data-a="post" data-id="${esc(w.id)}">${p?'수정':'기록하기'}</button></div>${p?`<p class="a-small">RPE ${p.rpe??'—'} · 피로 ${p.fatigue??'—'}/10 · 컨디션 ${p.condition??'—'}/10 · 근육통 ${p.soreness??'—'}/10${p.note?` · ${esc(p.note)}`:''}</p>`:'<p class="a-small a-muted">아직 기록하지 않았습니다.</p>'}${pf.length?`<p class="a-small">음식 ${pf.map(f=>esc(f.name)).join(', ')} · ${fmt(tot.kcal,0)} kcal · 탄수 ${fmt(tot.carb,1)} g · 단백질 ${fmt(tot.protein,1)} g</p>`:''}</section>
  <section class="a-card"><div class="a-card-head"><h2>회복 체크</h2><button class="a-btn a-btn-small" data-a="check2" data-id="${esc(w.id)}">＋ 체크</button></div>${arr(w.checkins).length?arr(w.checkins).map(c=>{const cf=arr(w.food).filter(f=>f.ck===c.id),ct=foodTotals(cf);return `<p class="a-small">${fmt(c.hours,0)}시간 · 피로 ${c.fatigue}/10 · 근육통 ${c.soreness??'—'}/10 · 컨디션 ${c.condition??'—'}/10${cf.length?`<br><span class="a-muted">음식 ${cf.map(f=>esc(f.name)).join(', ')} · ${fmt(ct.kcal,0)} kcal · 탄수 ${fmt(ct.carb,1)} g · 단백질 ${fmt(ct.protein,1)} g</span>`:''}</p>`;}).join(''):'<p class="a-small a-muted">2 · 12 · 24 · 48 · 72시간에 느낌과 먹은 음식을 기록하면 리포트에서 체감 회복 흐름과 영양을 볼 수 있습니다.</p>'}</section>`};};
-SCREENS.check=scr=>{const w=DB.workouts.find(x=>x.id===scr.id);if(!w){S.stack.pop();return TABS[S.tab]();}const c=S.check||(S.check={id:uid(),hours:Math.max(0,Math.round((Date.now()-Date.parse(w.ended_at))/36e5)),fatigue:null,soreness:null,condition:null,food:[],foodOpen:null}),h=Number(c.hours);
- return{top:topBar('회복 체크',{back:true}),body:`<p class="a-pad a-small a-muted">${esc(w.title)} · ${dayText(w.started_at)}</p><section class="a-card"><div class="a-field"><label for="ckH">운동 후 경과 (시간)</label><input id="ckH" data-ck="hours" type="number" inputmode="decimal" min="0" max="720" value="${esc(String(c.hours))}"></div><div class="a-chips" role="group" aria-label="경과 시간 빠른 선택">${[2,12,24,48,72].map(v=>`<button class="a-chip-btn ${h===v?'on':''}" data-a="ckHours" data-v="${v}">${v}시간</button>`).join('')}</div>${rating('fatigue','국소 피로 · 뻐근함','0 없음 · 10 최대',c.fatigue)}${rating('soreness','근육통','0 없음 · 10 최대',c.soreness)}${rating('condition','전신 컨디션','0 매우 나쁨 · 10 매우 좋음',c.condition)}</section>
+function ckChoices(w){const now=Date.now(),ws=pool().filter(x=>x.ended_at&&now-Date.parse(x.ended_at)<14*864e5).sort((a,b)=>Date.parse(b.ended_at)-Date.parse(a.ended_at)).slice(0,10);if(!ws.includes(w))ws.unshift(w);return ws;}
+SCREENS.check=scr=>{const w=DB.workouts.find(x=>x.id===scr.id);if(!w){S.stack.pop();return TABS[S.tab]();}const c=S.check||(S.check={id:uid(),hours:elapsedH(w),fatigue:null,soreness:null,condition:null,food:[],foodOpen:null}),h=Number(c.hours);
+ return{top:topBar('회복 체크',{back:true}),body:`<section class="a-card"><div class="a-field"><label for="ckW">기준 운동 · 운동 후 경과 시간을 이 운동이 끝난 때부터 셉니다</label><select id="ckW" data-ckw="1">${ckChoices(w).map(x=>`<option value="${esc(x.id)}" ${x.id===w.id?'selected':''}>${esc(x.title)} · ${relDay(x.ended_at)} ${hm(Date.parse(x.ended_at))} 끝 (${agoText(x.ended_at)} 전)</option>`).join('')}</select></div><div class="a-field"><label for="ckH">운동 후 경과 (시간) · 지금 기록이면 그대로 두세요</label><input id="ckH" data-ck="hours" type="number" inputmode="decimal" min="0" max="720" value="${esc(String(c.hours))}"></div><div class="a-chips" role="group" aria-label="경과 시간 빠른 선택">${[2,12,24,48,72].map(v=>`<button class="a-chip-btn ${h===v?'on':''}" data-a="ckHours" data-v="${v}">${v}시간</button>`).join('')}</div>${rating('fatigue','국소 피로 · 뻐근함','0 없음 · 10 최대',c.fatigue)}${rating('soreness','근육통','0 없음 · 10 최대',c.soreness)}${rating('condition','전신 컨디션','0 매우 나쁨 · 10 매우 좋음',c.condition)}</section>
  ${foodSection(c,w)}
  <button class="a-btn a-btn-teal a-block a-gap" data-a="checkSave" data-id="${esc(w.id)}">저장</button><p class="a-small a-muted a-pad">체감 기록은 손상·회복 계수를 바꾸지 않습니다(계수 보정은 실험실의 수행 테스트로만). 운동 후 ${CARB_WIN_H}시간 이내에 먹은 음식만 글리코겐 회복 계산에 들어갑니다.</p>`};};
 SCREENS.history=()=>{const list=pool().slice().sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)),groups={};for(const w of list){const d=new Date(w.started_at),k=`${d.getFullYear()}년 ${d.getMonth()+1}월`;(groups[k]=groups[k]||[]).push(w);}return{top:topBar('운동 기록',{back:true}),body:Object.entries(groups).map(([k,ws])=>`<h3 class="a-h3">${k} · ${ws.length}회</h3>${ws.map(feedCard).join('')}`).join('')||'<p class="a-pad a-muted">기록이 없습니다.</p>'};};
@@ -398,7 +453,7 @@ SCREENS.customEx=()=>{const c=S.custom||(S.custom={name:'',equip:'바벨',load:'
 
 // ===== 회복 탭 =====
 TABS.recovery=()=>{const st=muscleState(),list=MUS.map(m=>({m,...st[m]})).sort((a,b)=>(a.status==='fresh')-(b.status==='fresh')||a.q-b.q),sel=S.recMuscle&&st[S.recMuscle]?S.recMuscle:list[0].m,x=st[sel],cnt=k=>list.filter(v=>v.status===k).length;
- return{top:topBar('회복'),body:`<div class="a-tiles"><div class="a-tile"><span>준비</span><b>${cnt('good')+cnt('fresh')}</b><small>/ ${MUS.length} 근육</small></div><div class="a-tile"><span>회복 중</span><b>${cnt('warn')}</b><small>기능 ≥ 90%</small></div><div class="a-tile"><span>회복 필요</span><b>${cnt('crit')}</b><small>기능 &lt; 90%</small></div></div>
+ return{top:topBar('회복'),body:`<div class="a-tiles"><div class="a-tile"><span>준비</span><b>${cnt('good')+cnt('fresh')}</b><small>/ ${MUS.length} 근육</small></div><div class="a-tile"><span>회복 중</span><b>${cnt('warn')}</b><small>기능 ≥ 90%</small></div><div class="a-tile"><span>회복 필요</span><b>${cnt('crit')}</b><small>기능 &lt; 90%</small></div></div>${recordCard()}
  <section class="a-card"><div class="a-card-head"><h2>${esc(mName(sel))} · 앞으로 7일</h2><span class="a-status ${ST[x.status].cls}"><i>${ST[x.status].i}</i>${ST[x.status].t}</span></div>${x.comps.length?lineChart(x.curve,labSettings().signal_body_percent??95,sel):'<p class="a-muted a-small">최근 30일 동안 이 근육에 부하가 없습니다.</p>'}${x.comps.length?`<p class="a-small">지금 기능 <b>${pct(x.q,1)}</b> · 24시간 뒤 ${pct(x.q24,1)} · ${x.status==='good'?'운동 가능 범위':`준비 예상 ${etaText(x.ready)}`}</p><p class="a-small a-muted">반영한 운동: ${x.comps.map(c=>`${esc(c.w.title)} (${relDay(c.w.started_at)}${c.mu.dose!=null?`, 자극 ${fmt(c.mu.dose,2)}`:''})`).join(' · ')}</p>`:''}</section>
  <section class="a-card"><h2>근육별 상태</h2>${list.map(v=>muscleRow(v)).join('')}</section>
  <section class="a-card a-flat"><p class="a-small a-muted">근육마다 최근 30일 운동의 기능 곡선을 곱해 겹칩니다(이전 운동에서 덜 회복된 상태 위에 새 손상이 더해짐). 준비 = 기능 ≥ ${labSettings().signal_body_percent}%가 24시간 유지 + 각 운동의 재점검 조건 통과. 체감 기록과 수행 테스트 판정은 <button class="a-link" data-a="lab" data-t="overview">실험실</button>에서 볼 수 있습니다. 운동 허가가 아닙니다.</p></section>`};};
@@ -461,12 +516,13 @@ root.addEventListener('pointermove',e=>{const el=e.target.closest('[data-line]')
 root.addEventListener('keydown',e=>{const el=e.target.closest('[data-line]');if(!el||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();el._h=clamp((el._h??0)+(e.key==='ArrowRight'?6:-6),0,168);const svg=el.ownerSVGElement,r=svg.getBoundingClientRect(),sc=r.width/svg.viewBox.baseVal.width,x0=Number(el.getAttribute('x')),w=Number(el.getAttribute('width'));lineHover(el,r.left+(x0+el._h/168*w)*sc);});
 
 // ===== 나 =====
-TABS.me=()=>{const u=activeUser(),nW=DB.workouts.filter(w=>!w.demo).length,nD=DB.workouts.filter(w=>w.demo).length;return{top:topBar('나'),body:`<section class="a-card"><div class="a-card-head"><h2>${esc(u.name)}</h2><button class="a-btn a-btn-small" data-a="lab" data-t="mydata">사용자 · 데이터</button></div><p class="a-small a-muted">운동 기록 ${nW}개${nD?` · 예시 ${nD}개`:''} · 루틴 ${DB.routines.length}개 · 내 음식 ${Object.keys(DB.foods).length}개 · 체중 ${fmt(profile.mass,1)} kg</p><p class="a-small a-muted">저장 위치: ${STORAGE_OK?`이 기기의 이 브라우저 (${/^(file|content):$/.test(location.protocol)?'파일로 연 페이지':esc(location.host)})`:'<b>저장 불가</b>'} · 서버로 보내지 않습니다. 브라우저 데이터를 지우면 함께 지워지니 가끔 내보내기로 백업하세요.</p></section>
- <section class="a-card"><h2>앱 설치 · 이 기기</h2><p class="a-small">${STANDALONE?'✓ 설치된 앱으로 실행 중입니다.':installEvt?'이 휴대폰에 앱으로 설치할 수 있습니다.':'크롬 오른쪽 위 ⋮ 메뉴 → <b>앱 설치</b>(또는 홈 화면에 추가)로 설치할 수 있습니다.'}</p>${!STANDALONE&&installEvt?'<button class="a-btn a-btn-teal a-block" data-a="install">앱 설치</button>':''}<div class="a-verline"><span class="a-small">현재 버전 <b>${APP_VER}</b>${upd?` · 새 버전${upd.ver?' '+esc(upd.ver):''} 받음`:''}</span><button class="a-btn a-btn-small ${upd?'a-btn-teal':'a-btn-soft'}" data-a="${upd?'appUpdate':'updCheck'}">${upd?'업데이트':'업데이트 확인'}</button></div><p class="a-small a-muted">저장소 보호: <span id="persistState">${persistText()}</span></p><p class="a-small a-muted">설치해도 데이터는 같은 브라우저 저장소를 씁니다. 크롬의 사이트 데이터를 지우거나 앱을 지우면 기록도 지워지니 내보내기로 백업하세요.</p></section>
- <section class="a-card a-list"><button class="a-row-btn" data-a="lab" data-t="profile">신체 프로필 (팔·다리 길이, 체중, 제지방량)<span>→</span></button><div class="a-row-btn"><label for="meLevel">기본 익숙함 (근사·사용자 운동)</label><select id="meLevel" data-me="level">${NOV.map(([v,t])=>`<option value="${v}" ${DB.app.level===v?'selected':''}>${t}</option>`).join('')}</select></div><div class="a-row-btn"><label for="meRest">기본 휴식 시간</label><select id="meRest" data-me="rest">${REST_OPTS.map(v=>`<option value="${v}" ${DB.app.rest===v?'selected':''}>${v?durRest(v):'끔'}</option>`).join('')}</select></div><div class="a-row-btn"><label for="meAwake">운동 중 화면 켜두기</label><select id="meAwake" data-me="keepAwake"><option value="1" ${DB.app.keepAwake!==0?'selected':''}>켬</option><option value="0" ${DB.app.keepAwake===0?'selected':''}>끔</option></select></div><button class="a-row-btn" data-a="settings">계산 설정 (회복 계수 · 신호 기준 · 개인 보정)<span>→</span></button></section>
- <section class="a-card a-list"><button class="a-row-btn" data-a="push" data-s="foods">내 음식<span>${Object.keys(DB.foods).length}개 →</span></button><button class="a-row-btn" data-a="push" data-s="api">영양 API 연결<span>${apiReady()?'연결됨':'설정 전'} →</span></button><button class="a-row-btn" data-a="push" data-s="library">운동 목록 · 사용자 운동<span>→</span></button></section>
- <section class="a-card a-list"><button class="a-row-btn" data-a="lab" data-t="overview">실험실 (단일 운동 상세 계산 · 수행 테스트 보정)<span>→</span></button><button class="a-row-btn" data-a="lab" data-t="logic">계산 플로우<span>→</span></button><button class="a-row-btn" data-a="lab" data-t="research">연구 근거<span>→</span></button></section>
+TABS.me=()=>{const u=activeUser(),nW=DB.workouts.filter(w=>!w.demo).length,nD=DB.workouts.filter(w=>w.demo).length;return{top:topBar('나'),body:`<h3 class="a-h3">개인 프로필</h3><section class="a-card a-list"><button class="a-row-btn" data-a="lab" data-t="profile">신체 프로필 (팔·다리 길이, 체중, 제지방량)<span>→</span></button><div class="a-row-btn"><label for="meLevel">기본 익숙함 (근사·사용자 운동)</label><select id="meLevel" data-me="level">${NOV.map(([v,t])=>`<option value="${v}" ${DB.app.level===v?'selected':''}>${t}</option>`).join('')}</select></div><div class="a-row-btn"><label for="meRest">기본 휴식 시간</label><select id="meRest" data-me="rest">${REST_OPTS.map(v=>`<option value="${v}" ${DB.app.rest===v?'selected':''}>${v?durRest(v):'끔'}</option>`).join('')}</select></div><div class="a-row-btn"><label for="meAwake">운동 중 화면 켜두기</label><select id="meAwake" data-me="keepAwake"><option value="1" ${DB.app.keepAwake!==0?'selected':''}>켬</option><option value="0" ${DB.app.keepAwake===0?'selected':''}>끔</option></select></div></section>
+ ${remindCard()}
+ <h3 class="a-h3">영양 · 운동</h3><section class="a-card a-list"><button class="a-row-btn" data-a="push" data-s="foods">내 음식<span>${Object.keys(DB.foods).length}개 →</span></button><button class="a-row-btn" data-a="push" data-s="api">영양 API 연결<span>${apiReady()?'연결됨':'설정 전'} →</span></button><button class="a-row-btn" data-a="push" data-s="library">운동 목록 · 사용자 운동<span>→</span></button></section>
+ <h3 class="a-h3">실험실 · 계산</h3><section class="a-card a-list"><button class="a-row-btn" data-a="lab" data-t="overview">실험실 (단일 운동 상세 계산 · 수행 테스트 보정)<span>→</span></button><button class="a-row-btn" data-a="lab" data-t="logic">계산 플로우<span>→</span></button><button class="a-row-btn" data-a="lab" data-t="research">연구 근거<span>→</span></button><button class="a-row-btn" data-a="settings">계산 설정 (회복 계수 · 신호 기준 · 개인 보정)<span>→</span></button></section>
  <section class="a-card a-list"><button class="a-row-btn" data-a="recalcAll">모든 운동 다시 계산<span>프로필·설정 변경 후</span></button>${nD?'<button class="a-row-btn" data-a="clearDemo">예시 기록 지우기<span>→</span></button>':'<button class="a-row-btn" data-a="makeDemo">예시 운동 기록 만들기 (8주)<span>→</span></button>'}</section>
+ <h3 class="a-h3">앱 · 업데이트</h3><section class="a-card"><h2>앱 설치 · 이 기기</h2><p class="a-small">${STANDALONE?'✓ 설치된 앱으로 실행 중입니다.':installEvt?'이 휴대폰에 앱으로 설치할 수 있습니다.':'크롬 오른쪽 위 ⋮ 메뉴 → <b>앱 설치</b>(또는 홈 화면에 추가)로 설치할 수 있습니다.'}</p>${!STANDALONE&&installEvt?'<button class="a-btn a-btn-teal a-block" data-a="install">앱 설치</button>':''}<div class="a-verline"><span class="a-small">현재 버전 <b>${APP_VER}</b>${upd?` · 새 버전${upd.ver?' '+esc(upd.ver):''} 받음`:''}</span><button class="a-btn a-btn-small ${upd?'a-btn-teal':'a-btn-soft'}" data-a="${upd?'appUpdate':'updCheck'}">${upd?'업데이트':'업데이트 확인'}</button></div><p class="a-small a-muted">저장소 보호: <span id="persistState">${persistText()}</span></p><p class="a-small a-muted">설치해도 데이터는 같은 브라우저 저장소를 씁니다. 크롬의 사이트 데이터를 지우거나 앱을 지우면 기록도 지워지니 내보내기로 백업하세요.</p></section>
+ <h3 class="a-h3">사용자 · 데이터</h3><section class="a-card"><div class="a-card-head"><h2>${esc(u.name)}</h2><button class="a-btn a-btn-small" data-a="lab" data-t="mydata">사용자 · 데이터</button></div><p class="a-small a-muted">운동 기록 ${nW}개${nD?` · 예시 ${nD}개`:''} · 루틴 ${DB.routines.length}개 · 내 음식 ${Object.keys(DB.foods).length}개 · 체중 ${fmt(profile.mass,1)} kg</p><p class="a-small a-muted">저장 위치: ${STORAGE_OK?`이 기기의 이 브라우저 (${/^(file|content):$/.test(location.protocol)?'파일로 연 페이지':esc(location.host)})`:'<b>저장 불가</b>'} · 서버로 보내지 않습니다. 브라우저 데이터를 지우면 함께 지워지니 가끔 내보내기로 백업하세요.</p></section>
  <p class="a-small a-muted a-pad">RecoverLab ${APP_VER} · 사람의 운동 생리학을 단순화한 검증 전 프로토타입입니다. 손상·회복 수치는 추정치이며 의학적 판단이나 운동 허가가 아닙니다.</p>`};};
 
 // ===== 예시 데이터 =====
@@ -485,6 +541,7 @@ function clearDemo(){if(!confirm('예시 운동 기록과 예시 루틴을 모�
 // ===== 시트(하단 메뉴) =====
 function sheet(title,items){$('sheetCard').innerHTML=`<h3>${title}</h3>${items.map(([label,act,attrs='',cls=''])=>`<button class="a-sheet-item ${cls}" data-a="${act}" ${attrs}>${label}</button>`).join('')}<button class="a-sheet-item a-muted" data-a="sheetClose">닫기</button>`;$('sheet').hidden=false;syncNav();}
 function closeSheet(){$('sheet').hidden=true;syncNav();}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#resultRecord,#openCheck');if(!b||!document.body.classList.contains('lab-mode'))return;let has=false;try{has=typeof activeSession==='function'&&Boolean(activeSession());}catch(err){}if(has)return;e.preventDefault();e.stopImmediatePropagation();openCheckFor();},true);
 function findEx(uidv){return cur()?.exercises.find(e=>e.uid===uidv);}
 function findSet(u,sid){return findEx(u)?.sets.find(s=>s.id===sid);}
 
@@ -526,6 +583,11 @@ const ACT={
  postSkip:()=>{const id=S.post.id;S.post=null;S.stack=[];push('detail',{id});},
  check2:d=>{S.check=null;resetFoodForm();push('check',{id:d.id});},
  ckHours:d=>{S.check.hours=Number(d.v);render();},
+ fatigueRec:d=>openCheckFor(d.id),
+ remindSkip:d=>{DB.app.remindSkip=[...arr(DB.app.remindSkip),d.k].slice(-200);save('app');render();},
+ remindMark:d=>{const R=DB.app.remind,h=Number(d.h);R.marks=R.marks.includes(h)?R.marks.filter(v=>v!==h):[...R.marks,h].sort((a,b)=>a-b);save('app');render();},
+ notiOn:async()=>{if(notiPerm()==='unsupported'){toast('이 브라우저는 알림을 지원하지 않습니다.');return;}const p=await Notification.requestPermission();toast(p==='granted'?'알림을 허용했습니다.':'알림이 허용되지 않았습니다. 크롬 설정 → 사이트 설정 → 알림에서 바꿀 수 있습니다.');regPeriodic();render();},
+ notiTest:async()=>{const ok=await showRemind({key:'rl-test',wid:'',h:2,title:'시험 알림'});toast(ok?'시험 알림을 보냈습니다. 알림을 누르면 피로 기록이 열립니다.':'알림을 보내지 못했습니다.');},
  checkSave:d=>{const w=DB.workouts.find(x=>x.id===d.id),c=S.check;if(!w||!c)return;const h=Number(c.hours);if(String(c.hours).trim()===''||!(h>=0&&h<=720)){toast('경과 시간은 0–720시간입니다.');return;}if(c.fatigue==null){toast('국소 피로를 선택하세요.');return;}if(pendingFood())return;w.checkins=arr(w.checkins);w.checkins.push({id:c.id,hours:h,fatigue:c.fatigue,soreness:c.soreness,condition:c.condition,recorded_at:nowISO()});w.checkins.sort((a,b)=>a.hours-b.hours);const nf=c.food.length;if(nf)w.food=[...arr(w.food),...c.food.map(f=>({...f,h,ck:c.id}))];w.updated=nowISO();if(nf)analyze(w);save('workouts');S.check=null;resetFoodForm();pop();toast(nf?`회복 체크와 음식 ${nf}개를 저장했습니다.`:'회복 체크를 저장했습니다.');},
  detail:d=>push('detail',{id:d.id}),
  detailMenu:d=>sheet('운동 기록',[['기록 수정 (세트 · 운동)','wEdit',`data-id="${esc(d.id)}"`],['운동 직후 기록 · 음식','post',`data-id="${esc(d.id)}"`],['루틴으로 저장','wToRoutine',`data-id="${esc(d.id)}"`],['기록 삭제','wDel',`data-id="${esc(d.id)}"`,'a-danger']]),
@@ -569,7 +631,7 @@ root.addEventListener('input',e=>{const t=e.target;if(t.dataset.f){const w=cur()
  if(t.dataset.api){DB.app.api[t.dataset.api]=t.value.trim();save('app');return;}
  if(t.dataset.apif){DB.app.api.fields[t.dataset.apif]=t.value.trim();save('app');return;}
  if(t.dataset.cf&&t.dataset.cf!=='sec'&&t.tagName==='INPUT'){S.custom[t.dataset.cf]=t.value;}});
-root.addEventListener('change',e=>{const t=e.target;if(t.dataset.f==='rir'){const s=findSet(t.dataset.uid,t.dataset.sid);if(s){s.rir=t.value===''?null:Number(t.value);persistSoon();if(s.done)render();}return;}
+root.addEventListener('change',e=>{const t=e.target;if(t.dataset.rm){const R=DB.app.remind;if(t.dataset.rm==='r2')R.r2=t.checked?1:0;else R.quiet=QUIET_OPTS.some(([k])=>k===t.value)?t.value:'23-7';save('app');toast('저장했습니다.');render();return;}if(t.dataset.ckw&&S.check){const top=S.stack.at(-1),w=DB.workouts.find(x=>x.id===t.value);if(top&&top.name==='check'&&w){top.id=w.id;S.check.hours=elapsedH(w);render();}return;}if(t.dataset.f==='rir'){const s=findSet(t.dataset.uid,t.dataset.sid);if(s){s.rir=t.value===''?null:Number(t.value);persistSoon();if(s.done)render();}return;}
  if(t.dataset.rf==='rir'){const s=S.routine.exercises[Number(t.dataset.i)]?.sets[Number(t.dataset.j)];if(s)s.rir=t.value===''?null:Number(t.value);return;}
  if(t.dataset.rf==='rest'){S.routine.exercises[Number(t.dataset.i)].rest_s=Number(t.value);return;}
  if(t.dataset.me){DB.app[t.dataset.me]=Number(t.value);save('app');toast('저장했습니다.');if(t.dataset.me==='keepAwake')syncWake();return;}
@@ -587,19 +649,23 @@ function cleanWorkout(w){if(!w||typeof w!=='object')return null;const st=isoOr(w
 function cleanRoutine(r){if(!r||typeof r!=='object'||!str(r.name,40))return null;return{id:str(r.id,40)||'r'+uid(),name:str(r.name,40),demo:Boolean(r.demo),exercises:arr(r.exercises).slice(0,30).map(e=>({xid:str(e?.xid,40),rest_s:numIn(e?.rest_s,0,600,90),sets:arr(e?.sets).slice(0,30).map(s=>({type:'N',kg:numIn(s?.kg,0,1000,null),reps:Number.isInteger(s?.reps)&&s.reps>0&&s.reps<=200?s.reps:null,rir:numIn(s?.rir,0,10,null)}))})).filter(e=>e.xid)};}
 function cleanFoods(f){const o={};for(const [k,v] of Object.entries(obj(f)).slice(0,2000)){if(!v||!str(v.name,60))continue;o[normName(v.name)]={name:str(v.name,60),base_g:numIn(v.base_g,1,5000,100),kcal:numIn(v.kcal,0,10000,0),carb:numIn(v.carb,0,1000,0),protein:numIn(v.protein,0,1000,0),fat:numIn(v.fat,0,1000,0),src:v.src==='api'?'api':'manual',used:isoOr(v.used)};}return o;}
 function cleanCustoms(a){return arr(a).slice(0,200).map(c=>c&&str(c.name,40)&&/^c_[a-z0-9]+$/i.test(c.id||'')?{id:c.id,name:str(c.name,40),equip:str(c.equip,10),load:c.load==='bodyweight'?'bodyweight':'external',bw:c.load==='bodyweight'?numIn(c.bw,.1,1,.65):undefined,d:.45,muscles:arr(c.muscles).filter(m=>Array.isArray(m)&&MUS.includes(m[0])).map(([m,L])=>[m,numIn(L,.1,1,.5)]).slice(0,6),loadNote:str(c.loadNote,20),archived:Boolean(c.archived)}:null).filter(c=>c&&c.muscles.length);}
-window.appExportData=()=>({workouts:DB.workouts.map(({analysis,...w})=>w),routines:DB.routines,foods:DB.foods,app_settings:{rest:DB.app.rest,level:DB.app.level,customs:DB.app.customs,api:{...DB.app.api,key:''}}});
-window.appImportEntries=d=>{const out=[];const ws=arr(d?.workouts).map(cleanWorkout).filter(Boolean);if(ws.length)out.push(['workouts',ws]);const rs=arr(d?.routines).map(cleanRoutine).filter(Boolean);if(rs.length)out.push(['routines',rs]);const fs=cleanFoods(d?.foods);if(Object.keys(fs).length)out.push(['foods',fs]);const a=obj(d?.app_settings);if(Object.keys(a).length){const api=obj(a.api);out.push(['app',{rest:numIn(a.rest,0,600,90),level:[0,.33,.67,1].includes(a.level)?a.level:.33,customs:cleanCustoms(a.customs),api:{preset:api.preset==='custom'?'custom':'mfds',endpoint:/^https?:\/\//.test(str(api.endpoint,300))?str(api.endpoint,300):'',key:'',keyParam:str(api.keyParam,40)||'serviceKey',queryParam:str(api.queryParam,40),extra:str(api.extra,200),fields:Object.fromEntries(Object.keys(APPDEF.api.fields).map(k=>[k,str(obj(api.fields)[k],40)]))}}]);}return out;};
+window.appExportData=()=>({workouts:DB.workouts.map(({analysis,...w})=>w),routines:DB.routines,foods:DB.foods,app_settings:{rest:DB.app.rest,level:DB.app.level,customs:DB.app.customs,remind:DB.app.remind,api:{...DB.app.api,key:''}}});
+window.appImportEntries=d=>{const out=[];const ws=arr(d?.workouts).map(cleanWorkout).filter(Boolean);if(ws.length)out.push(['workouts',ws]);const rs=arr(d?.routines).map(cleanRoutine).filter(Boolean);if(rs.length)out.push(['routines',rs]);const fs=cleanFoods(d?.foods);if(Object.keys(fs).length)out.push(['foods',fs]);const a=obj(d?.app_settings);if(Object.keys(a).length){const api=obj(a.api);out.push(['app',{rest:numIn(a.rest,0,600,90),level:[0,.33,.67,1].includes(a.level)?a.level:.33,customs:cleanCustoms(a.customs),...(a.remind?{remind:cleanRemind(a.remind)}:{}),api:{preset:api.preset==='custom'?'custom':'mfds',endpoint:/^https?:\/\//.test(str(api.endpoint,300))?str(api.endpoint,300):'',key:'',keyParam:str(api.keyParam,40)||'serviceKey',queryParam:str(api.queryParam,40),extra:str(api.extra,200),fields:Object.fromEntries(Object.keys(APPDEF.api.fields).map(k=>[k,str(obj(api.fields)[k],40)]))}}]);}return out;};
 
 // ===== 시작 =====
 $('appNav').innerHTML=[['home','홈'],['train','운동'],['recovery','회복'],['report','리포트'],['me','나']].map(([k,l])=>`<button data-tab="${k}">${icon(k)}<span>${l}</span></button>`).join('');
 if(DB.active&&!DB.active.started_at)DB.active=null;
 ensureAnalyses();
 setMode(sessionStorage.getItem('recoverlab.mode')==='lab');
+{const q=new URLSearchParams(location.search);if(q.has('check')){history.replaceState(history.state,'',location.pathname);openCheckFor(q.get('check'));}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')fireRemind();});
+syncReminds().then(fireRemind);
 if('serviceWorker' in navigator&&document.querySelector('link[rel="manifest"]')&&(location.protocol==='https:'||location.hostname==='localhost')){
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(updReload){updReload=false;location.reload();}});
- navigator.serviceWorker.register('sw.js').then(reg=>{watchReg(reg);if(navigator.serviceWorker.controller)checkUpdate();}).catch(()=>{});
+ navigator.serviceWorker.register('sw.js').then(reg=>{watchReg(reg);if(navigator.serviceWorker.controller)checkUpdate();regPeriodic();}).catch(()=>{});
+ navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='OPEN_CHECK')openCheckFor(e.data.wid);});
  // 앱을 다시 앞으로 가져오면(30분 이상 지났을 때), 켜 둔 동안에는 1시간마다 새 버전을 확인합니다.
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-updChecked>30*60e3)checkUpdate();});
  setInterval(()=>{if(document.visibilityState==='visible')checkUpdate();},60*60e3);}
-window.RL8={appBack,syncNav,carbClass,checkUpdate,applyUpdate,PAGE_BUILD,updState:()=>({upd:upd&&{ver:upd.ver,notes:upd.notes,later:upd.later},sw:Boolean(swReg)}),MFDS,mfdsSearch,mfdsItem,amtOf,parseRows,apiSearch,STORAGE_OK,DB,S,analyzeWorkout,muscleState,setWork,modelTemplate,baselineFor,xlib,render,ACT,apiSearch,findItems,mapItem,makeDemo,cleanWorkout,periodOf,aggregate,ensureAnalyses,startWorkout,save};
+window.RL8={appBack,syncNav,carbClass,allReminds,dueReminds,nextRemind,recordTarget,openCheckFor,quietShift,syncReminds,fireRemind,readRemindFile,elapsedH,checkUpdate,applyUpdate,PAGE_BUILD,updState:()=>({upd:upd&&{ver:upd.ver,notes:upd.notes,later:upd.later},sw:Boolean(swReg)}),MFDS,mfdsSearch,mfdsItem,amtOf,parseRows,apiSearch,STORAGE_OK,DB,S,analyzeWorkout,muscleState,setWork,modelTemplate,baselineFor,xlib,render,ACT,apiSearch,findItems,mapItem,makeDemo,cleanWorkout,periodOf,aggregate,ensureAnalyses,startWorkout,save};
 })();
